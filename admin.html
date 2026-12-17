@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bribly 管理者</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,"Hiragino Sans","Yu Gothic",sans-serif;background:#e5e7eb;color:#111827}
+.auth{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;background:linear-gradient(150deg,#111827,#374151 60%,#6b7280)}
+.box{background:#f9fafb;border-radius:12px;padding:30px 24px;width:100%;max-width:420px;box-shadow:0 24px 60px #0006}
+.lg{margin:0 0 18px;font-size:22px}
+header{background:#1f2937;color:#fff;padding:14px 18px;font-weight:800;font-size:17px;display:flex;justify-content:space-between;align-items:center}
+header i{font-style:normal;background:#f9fafb;color:#1f2937;border-radius:4px;padding:2px 8px;font-size:12px;margin-left:10px}
+main{max-width:900px;margin:0 auto;padding:18px 16px 96px}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;gap:6px;padding:8px;background:#111827}
+nav button{flex:1;padding:13px;border:0;border-radius:8px;background:none;font-size:15px;font-weight:700;color:#9ca3af}
+nav .on{background:#4b5563;color:#fff}
+h2,h3{margin:8px 0 12px}
+label{font-size:13px;font-weight:700;color:#374151}
+input,select,textarea{width:100%;padding:11px;margin:5px 0 14px;border:2px solid #d1d5db;border-radius:8px;font-size:16px;background:#fff}
+input:focus,select:focus,textarea:focus{outline:0;border-color:#374151}
+input[type=checkbox],input[type=radio]{width:auto;margin:0 8px 0 0}
+.rl{display:block;font-weight:400;margin:6px 0;font-size:14px}.who{max-height:150px;overflow:auto;border:2px solid #d1d5db;border-radius:8px;padding:6px 10px;margin-bottom:12px;background:#fff}
+.b{background:#374151;color:#fff;border:0;padding:10px 16px;border-radius:8px;font-size:14px;font-weight:700;margin:2px;cursor:pointer}
+.b.big{display:block;width:100%;padding:14px;font-size:16px}
+.b.g{background:#d1d5db;color:#111827}.b.r{background:#b91c1c}.b.on2{background:#111827}
+.card{background:#fff;border-radius:10px;padding:14px;margin:10px 0;border:1px solid #d1d5db}.card.hl{border-left:6px solid #dc2626}
+.s{font-size:12px;color:#6b7280}.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.err{color:#b91c1c;font-size:13px;min-height:18px}
+.chip{color:#fff;border-radius:6px;padding:3px 9px;font-size:12px;font-weight:700;margin-right:8px}
+.tag{display:inline-block;font-size:11px;font-weight:800;border-radius:4px;padding:2px 7px;background:#4b5563;color:#fff;margin-right:6px}
+.ver{text-align:center;color:#6b7280;font-size:12px;margin:26px 0 0;line-height:1.7}
+.sw{margin-bottom:10px}.sw input{display:none}.sw span{display:inline-block;width:30px;height:30px;border-radius:50%;margin:4px;border:3px solid transparent;cursor:pointer}.sw input:checked+span{border-color:#111}
+.brand{display:flex;align-items:center;gap:10px;font-size:28px;font-weight:800;color:#111827}
+.rd{font-style:normal;background:#dc2626;color:#fff;border-radius:10px;padding:1px 7px;font-size:11px;margin-left:4px}
+.b:disabled{opacity:.35;cursor:not-allowed}
+.dot{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:6px;color:#fff;font-size:12px;font-weight:800;margin-right:6px;vertical-align:middle}
+dialog{width:min(560px,94vw);border:0;border-radius:12px;padding:20px}dialog::backdrop{background:#0008}
+.shell{display:flex;flex-direction:column;position:fixed;top:0;left:0;right:0;bottom:0;overflow:hidden}
+.shell header{flex:none}
+.shell .mwrap{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.shell main{padding-bottom:24px}
+.shell nav{position:static;flex:none}
+html,body{overscroll-behavior:none}
+.secret{-webkit-text-security:disc;text-security:disc}
+</style></head><body>
+<div id="app"></div>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="firebase-config.js"></script>
+<script src="common.js?v=3.7.0"></script>
+<script src="legal.js?v=3.7.0"></script>
+<script>
+function fixReload(){Promise.resolve(typeof auth!='undefined'&&auth.signOut()).finally(()=>location.reload())}
+window.onerror=m=>{document.body.insertAdjacentHTML('afterbegin','<div style="color:#b91c1c;padding:14px;white-space:pre-wrap;font:14px sans-serif">エラー: '+String(m)+'\n\nCtrl+Shift+R で再読み込みしても直らないときは、このメッセージを開発者に伝えてください。\n<button onclick="fixReload()" style="margin-top:8px;padding:8px 14px">ログアウトして再読み込み</button></div>')};
+window.addEventListener('unhandledrejection',ev=>window.onerror('読み込み中に問題が起きました: '+((ev.reason&&ev.reason.message)||ev.reason)));
+// 管理者サイトは「admin」という別名のFirebaseアプリを使う → 利用者サイトとログイン状態が混ざりません
+setFavicon('#1f2937'); // 管理者サイトのタブのアイコンは紺色
+const FA=firebase.initializeApp(firebase.app().options,'admin');
+const auth=FA.auth(),db=FA.firestore();
+const col=async n=>(await db.collection(n).get()).docs.map(d=>({id:d.id,...d.data()}));
+const COLORS=['#d97706','#dc2626','#16a34a','#2563eb','#7c3aed','#db2777','#0891b2','#475569'];
+let A=null,tab='shelf',sub='send',flt='all',path=[],items=[],users=[],RS=[];
+const show=h=>$('#app').innerHTML=h;
+const byOrd=(a,b)=>(a.order??1e9)-(b.order??1e9)||(a.type=='folder'?0:1)-(b.type=='folder'?0:1)||a.name.localeCompare(b.name);
+const byName=(a,b)=>(a.type=='folder'?0:1)-(b.type=='folder'?0:1)||a.name.localeCompare(b.name);
+
+/* 入力ダイアログ(いろいろな種類の入力欄に対応) */
+function ask(t,fs){return new Promise(r=>{const d=document.createElement('dialog');
+  const fld=f=>f.t=='multi'?multiHtml():f.t=='genre'?`<label>ジャンル</label>${genreSel('',f.v,false)}`:f.t=='acc'?acc(f):f.t=='color'?`<label>色</label><div class=sw>${COLORS.map(c=>`<label><input type=radio name=color value="${c}" ${c==(f.v||COLORS[0])?'checked':''}><span style="background:${c}"></span></label>`).join('')}</div>`
+    :f.t=='chk'?`<label class=rl><input type=checkbox name=${f.n}>${f.l}</label>`
+    :f.t=='sel'?`<label>${f.l}</label><select name=${f.n}>${f.opts.map(o=>`<option value="${o.id}" ${o.id==f.v?'selected':''}>${e(o.label)}</option>`).join('')}</select>`
+    :`<label>${f.l}</label>`+(f.t=='area'?`<textarea name=${f.n} rows=${f.r||5}>${e(f.v)}</textarea>`:`<input name=${f.n} type="${f.t||'text'}" value="${e(f.v)}" ${f.a||''}>`);
+  d.innerHTML=`<form method=dialog><h3>${t}</h3>${fs.map(fld).join('')}<div class=row><button class=b value=ok>OK</button><button class="b g" value=x formnovalidate>キャンセル</button></div></form>`;
+  document.body.append(d);d.showModal();
+  d.onclose=()=>{const o={};if(d.returnValue=='ok'){const fd=new FormData(d.querySelector('form'));fd.forEach((v,k)=>o[k]=v);Object.assign(o,accRes(fd,d));o.filesAll=fd.getAll('files')}r(d.returnValue=='ok'?o:null);d.remove()}})}
+/* ジャンル(公式教材・対策プリント・ワークシート・その他・自分で入力) */
+const GENRES=['公式教材','対策プリント','ワークシート','授業プリント','その他'];
+function genreSel(p,cur,same){
+  const cust=cur&&!GENRES.includes(cur);
+  return `<select name=${p}gn onchange="this.nextElementSibling.hidden=this.value!='__c'" style="margin-bottom:6px"><option value="">${same?'共通と同じ':'なし'}</option>${GENRES.map(g=>`<option ${cur==g?'selected':''}>${g}</option>`).join('')}<option value="__c" ${cust?'selected':''}>自分で入力</option></select><input name=${p}gc placeholder="ジャンル名を入力" value="${cust?e(cur):''}" ${cust?'':'hidden'}>`}
+const gv=(o,p)=>o[p+'gn']=='__c'?(o[p+'gc']||'').trim():(o[p+'gn']||'');
+const multiHtml=()=>`<label>PDFファイル(複数まとめて選べます・1つ7MBまで)</label><input type=file name=files multiple accept=application/pdf required onchange="mkRows(this)"><div id=rows></div>`;
+function mkRows(inp){$('#rows').innerHTML=[...inp.files].map((x,i)=>`<div class=card style="margin:6px 0"><input name="nm_${i}" value="${e(x.name.replace(/\.pdf$/i,''))}" required style="margin-bottom:2px"><div class=s>${(x.size/1024).toFixed(0)}KB${x.size>7*1024*1024?' <b style=color:#b91c1c>(7MBを超えています)</b>':''}</div>
+  <details><summary class=s style="cursor:pointer">この1つだけ個別に設定</summary><label>有効期限</label><input type=date name="ex_${i}"><label>本文</label><textarea name="bd_${i}" rows=2></textarea><label>ジャンル</label>${genreSel('f'+i+'_','',true)}</details></div>`).join('')}
+function acc(f){
+  const v=f.v||{to:['all'],pv:[]},t=v.to||['all'],p=v.pv||[];
+  const lvOf=id=>t.includes('all')||t.includes(id)?'v':p.includes('all')||p.includes(id)?'p':'n';
+  const bk=t.includes('all')?'v':p.includes('all')?'p':'';
+  const L=f.nopv?[['v','見れる'],['n','見れない']]:[['v','見れる'],['p','プレビュー(モザイク+リクエスト)'],['n','見れない']];
+  const sel=(name,cur,extra,on,cls)=>`<select name=${name} class="${cls}" onchange="${on}" style="margin:0;width:auto;padding:8px">${extra||''}${L.map(o=>`<option value=${o[0]} ${cur==o[0]?'selected':''}>${o[1]}</option>`).join('')}</select>`;
+  return `<label>公開範囲</label><div class=row style="margin-bottom:8px"><span class=s>全員まとめて:</span>${sel('bulk',bk,`<option value="" ${bk?'':'selected'}>個別に設定</option>`,"document.querySelectorAll('.lvs').forEach(s=>{if(this.value)s.value=this.value})",'')}</div>
+  <div class=who>${users.map(u=>`<div class=row style="justify-content:space-between;margin:4px 0"><span style="font-size:14px">${e(u.last+' '+u.first)} (${e(u.sid)})</span>${sel('lv_'+u.id,lvOf(u.id),'',"this.form.elements.bulk.value=''",'lvs')}</div>`).join('')||'<span class=s>登録ユーザーがいません</span>'}</div>
+  <p class=s>「全員まとめて」を選ぶと、今後登録する人にも同じ設定が使われます。${f.nopv?'':'プレビューの人には、ファイルがモザイクと鍵マークで表示され、閲覧リクエストを送れます。'}</p>`}
+function accRes(fd,d){
+  if(!d.querySelector('[name=bulk]'))return {};
+  let bk=fd.get('bulk');const ids=users.map(u=>u.id),lv={};ids.forEach(i=>lv[i]=fd.get('lv_'+i));
+  if(!bk&&ids.length&&ids.every(i=>lv[i]==lv[ids[0]]))bk=lv[ids[0]];
+  return bk?{to:bk=='v'?['all']:[],pv:bk=='p'?['all']:[]}:{to:ids.filter(i=>lv[i]=='v'),pv:ids.filter(i=>lv[i]=='p')};
+}
+const lvTxt=x=>{const f=a=>a.includes('all')?'全員':a.length+'人',t=x.to||['all'],p=x.pv||[];return '見れる: '+f(t)+(x.type!='folder'&&p.length?' / プレビュー: '+f(p):'')};
+/* PDFの1ページ目を粗いモザイクにした画像を作る(プレビュー用。文字は読めません) */
+/* 大きいPDFは、約0.9MBずつに分けて保存する(Firestoreは1件1MBまでのため) */
+const CH=900000;
+async function putBlob(id,b64){
+  const old=await db.doc('blobs/'+id).get(),on=old.exists?(old.data().n||1):0,n=Math.max(1,Math.ceil(b64.length/CH));
+  for(let k=n-1;k>=1;k--)await db.doc('blobs/'+id+'_'+k).set({d:b64.slice(k*CH,(k+1)*CH)});
+  await db.doc('blobs/'+id).set({d:b64.slice(0,CH),n});
+  for(let k=n;k<on;k++)await db.doc('blobs/'+id+'_'+k).delete(); // 前の版が長かったときの残りを消す
+}
+async function delBlob(id){
+  const s=await db.doc('blobs/'+id).get();if(!s.exists)return;
+  for(let k=1;k<(s.data().n||1);k++)await db.doc('blobs/'+id+'_'+k).delete();
+  await db.doc('blobs/'+id).delete();
+}
+async function copyBlob(from,to){
+  const s=await db.doc('blobs/'+from).get();if(!s.exists)return;
+  for(let k=(s.data().n||1)-1;k>=1;k--){const c=await db.doc('blobs/'+from+'_'+k).get();if(c.exists)await db.doc('blobs/'+to+'_'+k).set(c.data())}
+  await db.doc('blobs/'+to).set(s.data());
+}
+async function mkPreview(id,b64){
+  await loadLib('pdfjs');
+  const pdf=await pdfjsLib.getDocument({data:b64ToU8(b64),cMapUrl:PC,cMapPacked:true,isEvalSupported:false}).promise;
+  const pg=await pdf.getPage(1),v=pg.getViewport({scale:1}),vp=pg.getViewport({scale:420/v.width});
+  const c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;
+  await pg.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;
+  const W=300,H=Math.round(W*vp.height/vp.width),o=document.createElement('canvas');o.width=W;o.height=H;
+  const x=o.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,W,H);
+  if('filter' in x){x.filter='blur(10px)';x.drawImage(c,0,0,W,H)}              // やわらかいぼかし
+  else{const s=document.createElement('canvas');s.width=24;s.height=Math.max(1,Math.round(24*H/W));s.getContext('2d').drawImage(c,0,0,s.width,s.height);x.imageSmoothingQuality='high';x.drawImage(s,0,0,W,H)}
+  await db.doc('previews/'+id).set({img:o.toDataURL('image/jpeg',.7)});
+  await db.doc('items/'+id).update({pvImg:true,pvStyle:'blur'});
+}
+async function genMissing(){ // プレビュー画像がない・古い形式のPDFを、裏で自動的に作り直す
+  if(genMissing.on)return;genMissing.on=true;
+  try{for(const x of items.filter(i=>i.type=='pdf'&&(!i.pvImg||i.pvStyle!='blur'))){
+    const b64=await getBlob64(x.id).catch(()=>null);if(!b64)continue;
+    await mkPreview(x.id,b64);x.pvImg=true;x.pvStyle='blur'}}catch(x){}
+  genMissing.on=false;
+}
+const rd=f=>new Promise(r=>{const x=new FileReader();x.onload=()=>r(x.result.split(',')[1]);x.readAsDataURL(f)});
+
+function loginView(m=''){show(`<div class=auth><div class=box>${brandHtml('#1f2937')}<h1 class=lg style="margin-top:14px">管理者ログイン</h1>
+<label>メールアドレス</label><input id=em autocomplete=username><label>パスワード</label><input id=pw type=password autocomplete=current-password onkeydown="if(event.key=='Enter')login()">
+<p class=err>${e(m)}</p><button class="b big" onclick=login()>ログイン</button></div></div>`)}
+async function login(){try{await auth.signInWithEmailAndPassword($v('#em'),$v('#pw'))}catch(x){loginView('ログインできません')}}
+auth.onAuthStateChanged(async u=>{
+  if(!u)return loginView();
+  if(!(await db.doc('admins/'+u.uid).get()).exists){await auth.signOut();return loginView('管理者ではありません')}
+  A=u;loadLegal();render();
+});
+function render(){
+  show(`<div class=shell><header><span style="display:flex;align-items:center;gap:10px">${logoSvg(28,'#fff','#1f2937')}Bribly<i>管理者</i></span><button class="b g" onclick="auth.signOut()">ログアウト</button></header><div class=mwrap><main id=m></main></div><nav>${[['shelf','本棚'],['news','お知らせ'],['set','設定']].map(t=>`<button class="${tab==t[0]?'on':''}" onclick="tab='${t[0]}';render()">${t[1]}</button>`).join('')}</nav></div>`);
+  ({shelf,news,set})[tab]();
+  badge();
+}
+
+/* ---------- 本棚 ---------- */
+async function shelf(){
+  [items,users]=await Promise.all([col('items'),col('users')]);
+  const nt=items.filter(x=>!x.to); // 古いデータに公開範囲を自動で付ける
+  if(nt.length){const b=db.batch();nt.forEach(x=>{b.update(db.doc('items/'+x.id),{to:['all']});x.to=['all']});await b.commit()}
+  const cur=path[path.length-1]||'',f=items.find(x=>x.id==cur);
+  const list=items.filter(x=>x.parent==cur).sort(byOrd);
+  $('#m').innerHTML=`<div class=row>${path.length?'<button class="b g" onclick="path.pop();shelf()">戻る</button>':''}<h2 style=margin:0>${path.length?e(f?.name):'本棚'}</h2></div>
+  <div class=row style=margin:12px 0><button class=b onclick="mk('folder')">フォルダを作る</button><button class=b onclick="mk('pdf')">PDFをアップロード</button><button class=b onclick="mk('text')">テキストを作る</button></div><div id=busy></div>`+
+  (list.map((x,i)=>`<div class=card>${x.type=='folder'?`<span class=dot style="background:${x.color||COLORS[0]}">${e(x.mark||'')}</span>`:''}<span class=tag>${x.type=='folder'?'フォルダ':x.type=='pdf'?'PDF':'テキスト'}</span><b>${e(x.name)}</b>${x.genre?`<span class=tag style="background:#2563eb;margin-left:6px">${e(x.genre)}</span>`:''}
+   <div class=s>v${x.version} / 有効期限: ${x.expiry||'なし'} / ${lvTxt(x)}</div>
+   <div class=row style=margin-top:8px><button class="b g" onclick="mvo('${x.id}',-1)" ${i==0?'disabled':''}>上へ</button><button class="b g" onclick="mvo('${x.id}',1)" ${i==list.length-1?'disabled':''}>下へ</button>${x.type=='folder'?`<button class=b onclick="path.push('${x.id}');shelf()">開く</button>`:`<button class=b onclick="vw('${x.id}')">内容を見る</button><button class=b onclick="upd('${x.id}',true)">新バージョン</button><button class="b g" onclick="lg('${x.id}')">閲覧履歴</button>`}
+   <button class="b g" onclick="upd('${x.id}',false)">編集</button><button class="b g" onclick="cp('${x.id}')">コピー</button><button class="b g" onclick="mv('${x.id}')">移動</button><button class="b r" onclick="del('${x.id}')">削除</button></div></div>`).join('')||'<p class=s>空です</p>');
+  genMissing();
+}
+// 表示順を1つ上・下に動かす(同じフォルダの中のファイル・フォルダ全部に順番を付け直す)
+async function mvo(id,d){
+  const cur=path[path.length-1]||'',l=items.filter(x=>x.parent==cur).sort(byOrd),i=l.findIndex(x=>x.id==id),j=i+d;
+  if(i<0||j<0||j>=l.length)return;
+  [l[i],l[j]]=[l[j],l[i]];
+  const b=db.batch();l.forEach((x,k)=>b.update(db.doc('items/'+x.id),{order:k*10}));
+  await b.commit();shelf();
+}
+function folderOpts(excl){ // 「ホーム / A / B」の形で、選べるフォルダ一覧を作る(自分自身とその中は除く)
+  const out=[{id:'',label:'ホーム'}];
+  const walk=(pid,pre)=>items.filter(x=>x.parent==pid&&x.type=='folder'&&x.id!=excl).sort(byName).forEach(f=>{const l=pre+' / '+f.name;out.push({id:f.id,label:l});walk(f.id,l)});
+  walk('','ホーム');return out;
+}
+async function mkPdfs(){
+  const cur=path[path.length-1]||'';
+  const o=await ask('PDFをアップロード',[{t:'multi'},{l:'有効期限(共通・空欄で無期限)',n:'ex',t:'date',v:''},{l:'本文(共通・PDFの下に表示)',n:'bd',t:'area',v:''},{t:'genre',v:''},{t:'acc',v:{to:['all'],pv:[]},nopv:false}]);
+  if(!o)return;
+  const fl=(o.filesAll||[]).filter(f=>f.size);if(!fl.length)return alert('PDFを選んでください');
+  let ok=0;const skip=[],okNames=[];
+  for(let i=0;i<fl.length;i++){
+    const f=fl[i],nm=(o['nm_'+i]||'').trim()||f.name.replace(/\.pdf$/i,'');
+    if(f.size>7*1024*1024){skip.push(nm+'(7MB超)');continue}
+    if(items.some(x=>x.parent==cur&&x.name==nm&&x.type=='pdf')){skip.push(nm+'(同じ名前あり)');continue}
+    $('#busy').innerHTML=`<p class=s>アップロード中… ${i+1}/${fl.length}</p>`;
+    try{
+      const ref=db.collection('items').doc(),b=db.batch(),b64=await rd(f);
+      await putBlob(ref.id,b64);
+      b.set(ref,{parent:cur,type:'pdf',name:nm,expiry:o['ex_'+i]||o.ex,body:o['bd_'+i]||o.bd,genre:gv(o,'f'+i+'_')||gv(o,''),to:o.to,pv:o.pv||[],version:1,history:[{v:1,at:Date.now()}],createdAt:Date.now()+i});
+      await b.commit();items.push({id:ref.id,parent:cur,type:'pdf',name:nm});ok++;okNames.push(nm);
+      try{await mkPreview(ref.id,b64)}catch(x){}
+    }catch(x){skip.push(nm+'(失敗)')}
+  }
+  const pn=path.map(id=>items.find(x=>x.id==id)?.name).filter(Boolean);
+  const toList=(o.to.includes('all')||(o.pv||[]).includes('all'))?['all']:[...new Set([...o.to,...(o.pv||[])])];
+  shelf();
+  if(!ok)return alert('アップロードできたものはありません'+(skip.length?'\n\nアップロードしなかったもの:\n'+skip.join('\n'):''));
+  uploadDone(okNames,skip,pn,toList);
+}
+/* アップロードが終わったあと: 「追加のお知らせ」を、内容を入れた状態で作れる */
+let NEXTPRE=null;
+const FOOT='--------------------------------------------\nBribly 運営\n「マイページ」→「通知の設定」でオンになっている場合、このメッセージは通知が送信されています。';
+function addMsgPre(names,pn,to){
+  const where=pn.length?pn.map(n=>`「${n}」`).join('→'):'「本棚」';
+  const subject='教材追加：'+(names.length==1?names[0]:names.length==2?names.join('、'):`${names[0]} ほか${names.length-1}件`);
+  const head=names.length<=3?`${names.join('、')}を${where}内に追加しました。`:`次の${names.length}件を${where}内に追加しました。\n${names.map(n=>'・'+n).join('\n')}`;
+  return {genre:'教材について(追加)',subject,body:`${head}\nご確認ください。\n\n${FOOT}`,to};
+}
+function uploadDone(names,skip,pn,to){
+  const d=document.createElement('dialog');
+  d.innerHTML=`<h3>${names.length}件アップロードしました</h3>${skip.length?`<p class=s>アップロードしなかったもの:<br>${skip.map(e).join('<br>')}</p>`:''}
+   <p class=s>利用者に、追加のお知らせを送りますか?(押すと、教材名や保存先が入った送付画面が開きます。送るのは、画面を確認してからです)</p>
+   <button class="b big" id=dmsg>追加完了メッセージを送信</button><button class="b g big" id=dcl>閉じる</button>`;
+  d.querySelector('#dcl').onclick=()=>d.remove();
+  d.querySelector('#dmsg').onclick=()=>{d.remove();NEXTPRE=addMsgPre(names,pn,to);tab='news';sub='send';render()};
+  document.body.append(d);d.showModal();
+}
+async function mk(type){
+  if(type=='pdf')return mkPdfs();
+  const cur=path[path.length-1]||'',fs=[];
+  if(type=='pdf')fs.push({l:'PDFファイル(7MBまで)',n:'file',t:'file',a:`accept=application/pdf required onchange="this.form.elements.nm.value=this.files[0].name.replace(/\\.pdf$/i,'')"`,v:''});
+  fs.push({l:'名前',n:'nm',v:'',a:'required'});
+  if(type=='folder')fs.push({t:'color',v:COLORS[0]},{l:'アイコンの文字(1文字・任意)',n:'mark',v:'',a:'maxlength=2'});
+  fs.push({l:'有効期限(空欄で無期限)',n:'ex',t:'date',v:''},{l:type=='folder'?'本文(フォルダ名の下に表示)':type=='pdf'?'本文(PDFの下に表示)':'本文(テキストの内容)',n:'bd',t:'area',v:''},{t:'acc',v:{to:['all'],pv:[]},nopv:type=='folder'});
+  if(type!='pdf')fs.splice(fs.length-1,0,{t:'genre',v:''}); // フォルダにもジャンルを付けられる
+  const o=await ask({folder:'フォルダを作る',pdf:'PDFをアップロード',text:'テキストを作る'}[type],fs);if(!o)return;
+  if(items.some(x=>x.parent==cur&&x.name==o.nm&&x.type==type))return alert('同じ名前があります。名前を変更してやり直してください。');
+  const ref=db.collection('items').doc(),b=db.batch();
+  let b64='';
+  if(type=='pdf'){if(!o.file.size)return alert('PDFを選んでください');if(o.file.size>7*1024*1024)return alert('7MBを超えています');b64=await rd(o.file);b.set(db.doc('blobs/'+ref.id),{d:b64})}
+  const d={parent:cur,type,name:o.nm,expiry:o.ex,body:o.bd,genre:gv(o,''),to:o.to,pv:o.pv||[],version:1,history:[{v:1,at:Date.now()}],createdAt:Date.now()};
+  if(type=='folder'){d.color=o.color;d.mark=[...(o.mark||'')][0]||''}
+  b.set(ref,d);await b.commit();
+  if(type=='pdf')try{await mkPreview(ref.id,b64);await db.doc('items/'+ref.id).update({pvImg:true})}catch(x){}
+  shelf();
+}
+const subtree=id=>items.filter(x=>x.parent==id).flatMap(x=>[x.id,...subtree(x.id)]);
+async function upd(id,ver){
+  const it=items.find(x=>x.id==id),fs=[];
+  if(ver&&it.type=='pdf')fs.push({l:'新しいPDF(7MBまで)',n:'file',t:'file',a:'accept=application/pdf required',v:''});
+  fs.push({l:'名前',n:'nm',v:it.name,a:'required'});
+  if(it.type=='folder')fs.push({t:'color',v:it.color},{l:'アイコンの文字(1文字・任意)',n:'mark',v:it.mark||'',a:'maxlength=2'});
+  fs.push({t:'genre',v:it.genre||''});
+  fs.push({l:'有効期限',n:'ex',t:'date',v:it.expiry},{l:'本文',n:'bd',t:'area',v:it.body},{t:'acc',v:{to:it.to||['all'],pv:it.pv||[]},nopv:it.type=='folder'});
+  if(it.type=='folder')fs.push({t:'chk',n:'apply',l:'この公開範囲を、フォルダの中身すべてにも適用する'});
+  if(ver)fs.push({l:'更新メモ(履歴に残ります)',n:'note',v:''});
+  const o=await ask(ver?`新バージョン(v${it.version+1})`:'編集',fs);if(!o)return;
+  let nb='';const b=db.batch(),u={name:o.nm,expiry:o.ex,body:o.bd,genre:gv(o,''),to:o.to,pv:o.pv||[]};
+  if(it.type=='folder'){u.color=o.color;u.mark=[...(o.mark||'')][0]||''}
+  if(ver){u.version=it.version+1;u.history=[...it.history,{v:u.version,at:Date.now(),note:o.note}];
+    if(it.type=='pdf'){if(o.file.size>7*1024*1024)return alert('7MBを超えています');nb=await rd(o.file);await putBlob(id,nb)}}
+  b.update(db.doc('items/'+id),u);
+  if(o.apply)subtree(id).forEach(c=>b.update(db.doc('items/'+c),{to:o.to,pv:[]}));
+  await b.commit();
+  if(nb)try{await mkPreview(id,nb);await db.doc('items/'+id).update({pvImg:true})}catch(x){}
+  shelf();
+}
+async function copyTree(id,dest,nm){
+  const it=items.find(x=>x.id==id),ref=db.collection('items').doc(),d={...it};delete d.id;delete d.order;
+  Object.assign(d,{parent:dest,name:nm??it.name,version:1,history:[{v:1,at:Date.now(),note:'コピー'}],createdAt:Date.now()});
+  const b=db.batch();
+  if(it.type=='pdf'){await copyBlob(id,ref.id);const ps=await db.doc('previews/'+id).get();if(ps.exists)b.set(db.doc('previews/'+ref.id),ps.data());d.pvImg=ps.exists}
+  b.set(ref,d);
+  await b.commit();
+  if(it.type=='folder')for(const c of items.filter(x=>x.parent==id))await copyTree(c.id,ref.id);
+}
+async function cp(id){
+  const it=items.find(x=>x.id==id);
+  const o=await ask('コピー',[{l:'コピー先',n:'dest',t:'sel',opts:folderOpts(it.type=='folder'?id:null),v:it.parent},{l:'新しい名前',n:'nm',v:it.name+' のコピー',a:'required'}]);if(!o)return;
+  if(items.some(x=>x.parent==o.dest&&x.name==o.nm&&x.type==it.type))return alert('コピー先に同じ名前があります。名前を変えてください。');
+  $('#busy').innerHTML='<p class=s>コピー中です。しばらくお待ちください…</p>';
+  try{await copyTree(id,o.dest,o.nm)}catch(x){alert('コピーできませんでした: '+(x.message||x))}
+  shelf();
+}
+async function mv(id){
+  const it=items.find(x=>x.id==id);
+  const o=await ask('移動',[{l:'移動先',n:'dest',t:'sel',opts:folderOpts(it.type=='folder'?id:null),v:it.parent}]);if(!o||o.dest==it.parent)return;
+  if(items.some(x=>x.parent==o.dest&&x.name==it.name&&x.type==it.type))return alert('移動先に同じ名前があります。先に名前を変えてください。');
+  await db.doc('items/'+id).update({parent:o.dest,order:firebase.firestore.FieldValue.delete()});shelf();
+}
+async function del(id){
+  const it=items.find(x=>x.id==id);
+  if(items.some(x=>x.parent==id))return alert('中身が残っています。先に中身を削除してください。');
+  if(!confirm(`「${it.name}」を削除しますか?`))return;
+  await db.doc('items/'+id).delete();if(it.type=='pdf'){await delBlob(id);await db.doc('previews/'+id).delete()}shelf();
+}
+async function vw(id){
+  const it=items.find(x=>x.id==id),d=document.createElement('dialog');d.style.width='min(900px,96vw)';
+  d.innerHTML=`<h3>${e(it.name)}</h3><div class=s>v${it.version} / 有効期限: ${e(it.expiry||'なし')}</div><div id=vb>${it.type=='pdf'?'読み込み中…':`<div class=card style="white-space:pre-wrap">${e(it.body)}</div>`}</div>
+  ${it.type=='pdf'?`<div class=card style="white-space:pre-wrap">${e(it.body)}</div>`:''}<p><button class=b onclick="this.closest('dialog').remove()">閉じる</button></p>`;
+  document.body.append(d);d.showModal();
+  if(it.type=='pdf'){const b=d.querySelector('#vb');try{await renderPdf(id,b);b.querySelectorAll('canvas').forEach(c=>c.style.cssText='width:100%;display:block;margin:6px 0;border:1px solid #999')}catch(x){b.innerHTML='<p class=err>表示できませんでした: '+e(x.message||x)+'</p>'}}
+}
+async function lg(id){
+  const l=(await col('logs')).filter(x=>x.itemId==id).sort((a,b)=>b.at-a.at);
+  const d=document.createElement('dialog');d.innerHTML=`<h3>閲覧履歴</h3>${l.map(x=>`<div class=s>${fmt(x.at)} / ${e(x.name)}</div>`).join('')||'まだ誰も開いていません'}<p><button class=b onclick="this.closest('dialog').remove()">閉じる</button></p>`;
+  document.body.append(d);d.showModal();
+}
+
+/* ---------- お知らせ ---------- */
+function subBar(){return `<div class=row style=margin-bottom:10px>${[['send','送付'],['hist','送付済み'],['inbox','受信']].map(s=>`<button class="b ${sub==s[0]?'on2':'g'}" onclick="sub='${s[0]}';news()">${s[1]}</button>`).join('')}</div>`}
+const need=x=>!x.handled&&((x.type=='contact'&&x.wantReply)||x.type=='reset'||(x.type=='access'&&x.status=='pending'));
+const FL=[['all','すべて'],['access','閲覧リクエスト'],['contact','連絡・相談'],['reset','パスワード再設定'],['signup','新規登録'],['withdraw','退会']];
+const TN={access:'閲覧リクエスト',signup:'新規登録',contact:'連絡・相談',withdraw:'退会',reset:'パスワード再設定の申請',reset_done:'パスワード再設定の完了'};
+async function news(pre){
+  pre=pre||NEXTPRE||undefined;NEXTPRE=null;
+  users=await col('users');
+  if(sub=='send')return compose(pre);
+  if(sub=='hist'){
+    const l=(await col('notices')).sort((a,b)=>b.createdAt-a.createdAt);window._n=l;
+    $('#m').innerHTML=subBar()+(l.map((n,i)=>`<div class=card><span class=chip style="background:${G[n.genre]}">${e(n.genre)}</span><b>${e(n.subject)}</b>
+     <div class=s>${fmt(n.createdAt)} / 宛先: ${n.to.includes('all')?'全員':n.to.map(u=>e(users.find(x=>x.id==u)?.last||'退会済')).join(', ')} / ${n.to.includes('all')||n.future?'今後の登録者にも表示':'今後の登録者には非表示'}${pushLabel(n)}</div>
+     <div class=row style=margin-top:8px>${n.push&&n.pushed===false?`<button class=b onclick="pushKick(true).then(()=>news())">いますぐ送る</button>`:''}<button class=b onclick="sub='send';news(_n[${i}])">編集</button><button class="b r" onclick="delN('${n.id}')">削除</button></div></div>`).join('')||'<p class=s>まだありません</p>');
+    return;
+  }
+  const rq=(await col('requests')).map(r=>({...r,type:'access',uid:r.pid}));
+  const all=[...(await col('inbox')),...rq].sort((a,b)=>b.at-a.at);RS=await col('resets');
+  badge();
+  const l=all.filter(x=>flt=='all'||x.type==flt||(flt=='reset'&&x.type=='reset_done'));window._i=l;
+  const pend=all.filter(x=>x.type=='reset'&&need(x)).length,pendA=rq.filter(x=>x.status=='pending').length,pendC=all.filter(x=>x.type=='contact'&&need(x)).length;
+  $('#m').innerHTML=subBar()+`<div class=row style=margin-bottom:6px>${FL.map(f=>`<button class="b ${flt==f[0]?'on2':'g'}" onclick="flt='${f[0]}';news()">${f[1]}${({reset:pend,access:pendA,contact:pendC}[f[0]])?` (${{reset:pend,access:pendA,contact:pendC}[f[0]]})`:''}</button>`).join('')}</div>`+
+  (l.map((x,i)=>{
+    const u=users.find(z=>z.id==x.uid||(x.sid&&(z.sid||'').toLowerCase()==x.sid.toLowerCase()));
+    const nm=x.name||(u?u.last+' '+u.first:'(未登録の学籍番号)');
+    const codes=x.type=='reset'?RS.filter(r=>r.sid==x.sid.toLowerCase()):[];
+    return `<div class="card ${need(x)?'hl':''}"><span class=tag>${TN[x.type]}</span><b>${e(nm)}</b> (${e(x.sid||'')}) <span class=s>${fmt(x.at)}</span>
+   ${x.type=='signup'?`<div class=s>シリアルコード: ${e(x.serial)}</div>`
+    :x.type=='reset'?`${codes.map(r=>`<div style="margin-top:6px">発行済みコード: <b style="font-size:18px;letter-spacing:2px">${e(r.code)}</b> <span class=s>(${fmt(r.exp)}まで)</span></div>`).join('')}`
+    :x.type=='access'?`<div class=s>ファイル: <b>${e(x.itemName)}</b> / ${x.status=='pending'?'<b style=color:#b91c1c>承認待ち</b>':x.status=='approved'?'承認済み':'見送り'}</div>`
+    :x.type=='reset_done'?`<div class=s>新しいパスワードが設定されました</div>`
+    :`<div class=s>${e(x.category||'')}${x.wantReply?' 【返信希望】':''}</div>${x.subject?`<div><b>${e(x.subject)}</b></div>`:''}<div style="white-space:pre-wrap">${e(x.body)}</div>`}
+   <div class=row style=margin-top:8px>${x.type=='contact'?`<button class=b onclick="reply(${i})">返信</button>`:''}${need(x)&&x.type!='access'?`<button class="b g" onclick="done('${x.id}')">対応済みにする</button>`:''}${x.type=='access'&&x.status=='pending'?`<button class=b onclick="apv(${i},true)">承認</button><button class="b r" onclick="apv(${i},false)">見送り</button>`:''}${x.type=='reset'?`<button class=b onclick="issue(${i})">${codes.length?'コードを再発行':'コードを発行'}</button>`:''}<button class="b g" onclick="delI('${x.id}','${x.type=='access'?'requests':'inbox'}')">削除</button></div></div>`}).join('')||'<p class=s>受信はありません</p>');
+}
+async function issue(i){
+  const x=_i[i],sk=x.sid.toLowerCase(),u=users.find(z=>(z.sid||'').toLowerCase()==sk);
+  if(!u)return alert('この学籍番号のユーザーが登録されていません');
+  if(!confirm(`${u.last} ${u.first}さんのリセットコードを発行します。本人確認はできていますか?`))return;
+  const b=db.batch(),code=String(Math.floor(Math.random()*1e8)).padStart(8,'0');
+  RS.filter(r=>r.sid==sk).forEach(r=>b.delete(db.doc('resets/'+r.id)));
+  b.update(db.doc('inbox/'+x.id),{handled:true,handledAt:Date.now()});
+  b.set(db.doc('resets/'+sk+'_'+code),{sid:sk,pid:u.id,code,exp:Date.now()+7*864e5,createdAt:Date.now()});
+  await b.commit();
+  const d=document.createElement('dialog');d.innerHTML=`<h3>リセットコード</h3><p style="font-size:32px;font-weight:800;letter-spacing:4px;text-align:center">${code}</p><p class=s>このコードを、本人に直接伝えてください(7日間有効)。本人はログイン画面の「パスワードを忘れた方」から、学籍番号とこのコードを入力して、新しいパスワードを設定できます。この画面を閉じても、受信の一覧でコードを確認できます。</p><p><button class=b onclick="this.closest('dialog').remove()">閉じる</button></p>`;
+  document.body.append(d);d.showModal();d.onclose=()=>news();
+}
+function reply(i){const x=_i[i];sub='send';news({replyTo:x.id,to:[x.uid],genre:'メッセージ',subject:'Re: '+(x.subject||x.category),body:''})}
+async function delN(id){if(confirm('削除しますか?')){await db.doc('notices/'+id).delete();news()}}
+async function done(id){await db.doc('inbox/'+id).update({handled:true,handledAt:Date.now()});news()}
+async function badge(){
+  try{const [ib,rq]=await Promise.all([col('inbox'),col('requests')]);const n=ib.filter(need).length+rq.filter(r=>r.status=='pending').length;
+    document.querySelectorAll('nav .rd').forEach(x=>x.remove());const b=document.querySelectorAll('nav button')[1];if(b&&n)b.insertAdjacentHTML('beforeend',`<i class=rd>${n}</i>`)}catch(x){}
+}
+async function delI(id,c='inbox'){if(confirm('削除しますか?')){await db.doc(c+'/'+id).delete();news()}}
+// 閲覧リクエストの承認・見送り(承認すると、その人は「見れる」になり、お知らせも自動で届く)
+async function apv(i,ok){
+  const x=_i[i],b=db.batch();
+  if(ok){
+    const s=await db.doc('items/'+x.itemId).get();if(!s.exists)return alert('ファイルが見つかりません(削除された可能性があります)');
+    if(!(s.data().to||[]).includes('all'))b.update(db.doc('items/'+x.itemId),{to:firebase.firestore.FieldValue.arrayUnion(x.uid),pv:firebase.firestore.FieldValue.arrayRemove(x.uid)});
+    b.set(db.collection('notices').doc(),{subject:'閲覧が承認されました',genre:'メッセージ',body:`「${x.itemName}」を見られるようになりました。本棚から開いてください。`,to:[x.uid],createdAt:Date.now()});
+  }else if(!confirm('このリクエストを見送りますか?'))return;
+  b.update(db.doc('requests/'+x.id),{status:ok?'approved':'denied',decidedAt:Date.now()});
+  await b.commit();news();
+}
+function compose(p){p=p||{};
+  const to=p.to||[],all=to.includes('all'),fut=p.to?(all||!!p.future):true,psh=p.id?(p.push===true&&p.pushed===false):true;
+  $('#m').innerHTML=subBar()+`<div class=card id=cmp data-rt="${e(p.replyTo||'')}"><h3>${p.id?'お知らせを編集':'お知らせを送付'}</h3>
+  <label>件名</label><input id=sj value="${e(p.subject)}">
+  <label>ジャンル</label><select id=gn>${Object.keys(G).map(g=>`<option ${p.genre==g?'selected':''}>${g}</option>`).join('')}</select>
+  <label>本文</label><textarea id=bd rows=6>${e(p.body)}</textarea>
+  <label>送り先</label><div class=row><button class="b g" onclick="document.querySelectorAll('.rc').forEach(c=>c.checked=true)">すべて選択</button><button class="b g" onclick="document.querySelectorAll('.rc').forEach(c=>c.checked=false)">選択解除</button></div>
+  <div class=who>${users.map(u=>`<label class=rl><input type=checkbox class=rc value="${u.id}" ${all||to.includes(u.id)?'checked':''}>${e(u.last+' '+u.first)} (${e(u.sid)})</label>`).join('')}</div>
+  <label class=rl><input type=checkbox id=fut ${fut?'checked':''}>これより後に登録した人にも表示する</label><p class=s>オフにすると、いま登録している人だけに表示されます。</p>
+  <label class=rl><input type=checkbox id=psh ${psh?'checked':''}>スマホに通知も送る</label><p class=s>通知をオンにしている人のスマホに、ポップアップが届きます。</p><p id=ghs class=s></p>
+  <button class="b big" onclick="sendN('${p.id||''}')">${p.id?'更新する':'送付する'}</button></div>`;
+  ghStatus();
+}
+async function sendN(id){
+  const ch=[...document.querySelectorAll('.rc:checked')].map(c=>c.value);
+  if(!$v('#sj').trim()||!$v('#bd').trim()||!ch.length)return alert('件名・本文・送り先を入力してください');
+  const fut=$('#fut').checked,allSel=ch.length==users.length;
+  const d={subject:$v('#sj'),genre:$v('#gn'),body:$v('#bd'),to:allSel&&fut?['all']:ch,future:fut&&!allSel};
+  const psh=$('#psh').checked;d.push=psh;if(psh)d.pushed=false;else if(id)d.pushed=true; // 通知を送る/送らない
+  id?await db.doc('notices/'+id).update(d):await db.collection('notices').add({...d,createdAt:Date.now()});
+  const rt=$('#cmp')?.dataset.rt;if(rt)await db.doc('inbox/'+rt).update({handled:true,handledAt:Date.now()}); // 返信したら赤い表示を消す
+  let msg='送付しました';
+  if(psh){const r=await kick();msg+=r.st==204?'\n通知を、いますぐ送り始めました(1分ほどで届きます)。':'\n通知は予約しました。ただし、すぐには送れませんでした。\n'+whyText(r)+'\n数分〜数時間後に、自動で送られます。'}
+  alert(msg);sub='hist';news();
+}
+
+/* ---------- スマホへの通知(鍵・設定・送信) ---------- */
+const pushLabel=n=>n.push?(n.pushed===false?' / 通知: 送信待ち':` / 通知: 送信ずみ${n.pushSent!=null?'('+n.pushSent+'件)':''}`):'';
+async function pushCard(){
+  const box=$('#pushcard');if(!box)return;
+  let cfg={},n=0;
+  try{const s=await db.doc('settings/push').get();cfg=s.exists?s.data():{}}catch(x){}
+  try{n=(await col('pushsubs')).filter(x=>Object.keys(x.subs||{}).length).length}catch(x){}
+  const tk=await getGh(),has=!!tk;
+  box.innerHTML=`<p><span class=tag style="background:${has?'#16a34a':'#b91c1c'}">すぐ送る: ${has?'オン':'オフ'}</span>${has?` 保存ずみのトークン: <b>${tail(tk)}</b>${GHC&&GHC.at?`(保存: ${fmt(GHC.at)})`:''}`:' <b style="color:#b91c1c">オフのままだと、通知が数分〜数時間おくれたり、送られないことがあります</b>'}</p>
+   <p>通知の鍵: <b>${cfg.vapid?'作成ずみ':'まだ作っていません'}</b> / 通知をオンにしている人: <b>${n}人</b></p>
+   <div class=row><button class=b onclick=makeVapid()>${cfg.vapid?'鍵を作り直す':'鍵を作る'}</button><button class="b g" onclick=pushHelp()>通知のしくみ</button></div>
+   <label style="margin-top:12px">「すぐ送る」のためのGitHubトークン(1回入れれば、お知らせのたびに入れる必要はありません)</label>
+   <input id=ghk class=secret name=bribly-gh-token autocomplete=off autocapitalize=off spellcheck=false placeholder="${has?'設定ずみ(変えるときだけ貼る)':'github_pat_ で始まる文字を貼る'}">
+   <div class=row><button class=b onclick=saveGh()>保存</button><button class="b g" onclick=checkGh()>つながるか確認</button><button class="b g" onclick="pushKick(true)">いま送信を実行</button><button class="b g" onclick=ghHelp()>トークンの作り方</button></div>`;
+}
+// 保存する前に、そのトークンでGitHubにつながるか確認する(だめなら、いまのトークンは消さない)
+async function saveGh(){
+  const v=$v('#ghk').trim();
+  if(!v){if(!confirm('保存ずみのトークンを削除しますか?'))return;localStorage.removeItem('bribly_gh');try{await db.doc('adminsecrets/gh').delete()}catch(x){}GHC=null;pushCard();return alert('削除しました')}
+  if(!/^(github_pat_|ghp_)[A-Za-z0-9_]{20,}$/.test(v))return alert('トークンの形がちがうようです。「github_pat_」で始まる長い文字を貼ってください。\n(ログインのパスワードなどが入っていないか、確認してください)');
+  const r=await ghCall('/actions/workflows/push.yml',{},v);
+  if(r.st!=200)return alert('このトークンでは、GitHubにつながりませんでした。保存していません。\n'+whyText(r)+(r.st==404?'\n(GitHubに push.yml があるか、トークンの対象リポジトリが合っているかも確認してください)':''));
+  localStorage.setItem('bribly_gh',v);
+  let synced=true;try{await db.doc('adminsecrets/gh').set({token:v,at:Date.now()})}catch(x){synced=false}
+  pushCard();
+  alert('保存しました。GitHubにつながりました。(トークン '+tail(v)+')'+(synced?'\nほかの端末でも、自動で使えます。':'\n(この端末だけで使えます。ほかの端末でも使うには、Firebaseのルールを貼り替えてください)'));
+}
+async function checkGh(){
+  const r=await ghCall('/actions/workflows/push.yml');
+  alert(r.st==200?'GitHubにつながりました。(トークン '+tail(r.tk)+')':r.why=='notoken'?WHY.notoken:'つながりませんでした。\n'+whyText(r));
+}
+// 通知の鍵を、この画面(ブラウザ)の中で作る。公開用はFirebaseに保存、秘密用は1回だけ表示する
+async function makeVapid(){
+  if(!confirm('通知の鍵を作ります。\n(すでにある場合は作り直しになり、みんなの通知の登録がやり直しになります)'))return;
+  const kp=await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify']);
+  const b=u=>btoa(String.fromCharCode(...u)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+  const pub=b(new Uint8Array(await crypto.subtle.exportKey('raw',kp.publicKey))),priv=(await crypto.subtle.exportKey('jwk',kp.privateKey)).d;
+  await db.doc('settings/push').set({vapid:pub,updatedAt:Date.now()});
+  const d=document.createElement('dialog');
+  d.innerHTML=`<h3>秘密の鍵ができました</h3><p class=s>下の文字を<b>コピー</b>して、GitHubの「Secrets」に <b>VAPID_PRIVATE_KEY</b> という名前で保存してください。<b>この画面を閉じると、二度と表示されません。</b>他の人には見せないでください。</p>
+   <input id=pk readonly value="${priv}" onclick="this.select()"><button class="b big" id=pkc>コピーする</button><button class="b g big" onclick="this.closest('dialog').remove();pushCard()">閉じる</button>`;
+  document.body.append(d);d.showModal();
+  d.querySelector('#pkc').onclick=async()=>{try{await navigator.clipboard.writeText(priv)}catch(x){$('#pk').select();document.execCommand('copy')}d.querySelector('#pkc').textContent='コピーしました'};
+}
+function ghHelp(){
+  const d=document.createElement('dialog');
+  d.innerHTML=`<h3>「すぐ送る」のトークンの作り方</h3><div style="font-size:14px;line-height:1.7;max-height:60vh;overflow:auto">
+   <p>トークンは、この管理者サイトが、GitHubのロボットに「いま起きて」と頼むための<b>合鍵</b>です。1回だけ作って、貼れば使えます。</p>
+   <ol><li>GitHubを開き、右上の自分のアイコン →「Settings」を押します。</li>
+   <li>左の一番下の「Developer settings」→「Personal access tokens」→「Fine-grained tokens」→「Generate new token」を押します。</li>
+   <li>Token name は <b>bribly</b>。Expiration(期限)は、いちばん長いもの(1年)にします。Repository access は「Only select repositories」で、<b>このリポジトリ(hayaken-viewer)だけ</b>を選びます。</li>
+   <li>「Permissions」→「Repository permissions」の「<b>Actions</b>」を <b>Read and write</b> にします(ほかはそのまま)。</li>
+   <li>「Generate token」を押し、表示された <b>github_pat_</b> で始まる文字をコピーします(1回しか表示されません)。</li>
+   <li>この設定画面の欄に貼って「保存」を押します。「GitHubにつながりました」と出れば成功です。</li></ol>
+   <p class=s>期限(1年)が切れたら、作り直して貼り直してください。トークンは、このリポジトリのロボットを動かすことしかできません。</p></div>
+   <p><button class=b onclick="this.closest('dialog').remove()">閉じる</button></p>`;
+  document.body.append(d);d.showModal();
+}
+function pushHelp(){
+  const d=document.createElement('dialog');
+  d.innerHTML=`<h3>通知のしくみ</h3><div style="font-size:14px;line-height:1.7;max-height:60vh;overflow:auto">
+   <p>通知を送る仕事は、GitHub上の<b>ロボット</b>がします。ロボットは、動いたときだけ、「通知つきで送ったお知らせ」を探して、利用者のスマホに送ります。ロボットを動かす方法は2つあります。</p>
+   <ol><li><b>時計(5分おきの予定):</b> GitHubが「できたら」動かします。ただ、GitHubは混んでいると、数時間おくらせたり、飛ばしたりします。あてにできません。</li>
+   <li><b>呼び出し(すぐ送る):</b> お知らせを送った直後に、この管理者サイトがGitHubに「いま動いて」と頼みます。1分ほどで届きます。この頼む権利の証明が<b>トークン</b>です。</li></ol>
+   <p><b>トークンは、1回入れるだけ</b>です。この端末と、管理者だけが読めるFirebaseに保存されるので、お知らせのたびに入れる必要はなく、ほかの端末でも自動で使えます。期限が切れたときだけ、作り直します。</p>
+   <p>「すぐ送る」がオフのときは、通知は予約されるだけで、時計のタイミングまで待つことになります。設定の「すぐ送る」が<b>オン</b>になっているか、確認してください。</p>
+   <hr><p><b>最初の設定(1回だけ)</b></p>
+   <ol><li>「鍵を作る」を押し、表示された<b>秘密の鍵</b>をコピーします。</li>
+   <li>GitHubの「Settings → Secrets and variables → Actions」で、名前 <b>VAPID_PRIVATE_KEY</b> に、その鍵を貼って保存します。</li>
+   <li>Firebaseの「プロジェクトの設定 → サービス アカウント → 新しい秘密鍵を生成」のファイルの中身を、GitHubのSecret <b>FIREBASE_SERVICE_ACCOUNT</b> に貼ります。</li>
+   <li>GitHubに、<b>send.js</b>、<b>package.json</b>、<b>sw.js</b>、<b>.github/workflows/push.yml</b>を入れます。</li>
+   <li>上の「トークンの作り方」で、「すぐ送る」をオンにします。</li></ol></div>
+   <p><button class=b onclick="this.closest('dialog').remove()">閉じる</button></p>`;
+  document.body.append(d);d.showModal();
+}
+// GitHubの送信プログラムを、いますぐ動かす(トークンがあるときだけ)
+// トークンは、管理者だけが読めるFirebaseに保存したものが基準(どの端末で保存しても、いちばん新しいものが使われる)。
+// Firebaseにつながらないときだけ、この端末の控えを使う
+let GHC=null;
+async function getGh(){
+  try{const s=await db.doc('adminsecrets/gh').get();if(s.exists&&s.data().token){GHC={tk:s.data().token,at:s.data().at||0};localStorage.setItem('bribly_gh',GHC.tk);return GHC.tk}}catch(x){}
+  const l=localStorage.getItem('bribly_gh');GHC=l?{tk:l,at:0}:null;return l||'';
+}
+const tail=t=>t?('…'+t.slice(-4)):'';
+async function ghCall(path,opt={},tokenOverride){
+  const tk=tokenOverride||await getGh();if(!tk)return {st:0,why:'notoken',msg:'',tk:''};
+  const owner=location.hostname.split('.')[0],repo=location.pathname.split('/').filter(Boolean)[0]||'';
+  try{
+    const r=await fetch(`https://api.github.com/repos/${owner}/${repo}${path}`,{...opt,headers:{Authorization:'Bearer '+tk,Accept:'application/vnd.github+json'}});
+    let msg='';if(!r.ok){try{msg=(await r.json()).message||''}catch(x){}}
+    return {st:r.status,why:r.status==401?'expired':(r.status==403||r.status==404)?'perm':r.ok?'ok':'error',msg,tk};
+  }catch(x){return {st:-1,why:'net',msg:'',tk}}
+}
+const kick=()=>ghCall('/actions/workflows/push.yml/dispatches',{method:'POST',body:JSON.stringify({ref:'main'})});
+const WHY={ok:'',notoken:'「すぐ送る」の設定がまだありません',expired:'トークンが無効です(期限切れ・取り消し・貼りまちがいなど)。トークンを作り直して、貼り直してください',perm:'トークンの権限か、リポジトリ名が合っていません(Actionsを「Read and write」にしてください)',error:'GitHubが受け付けませんでした',net:'ネットワークにつながりませんでした'};
+const whyText=r=>(WHY[r.why]||'')+(r.st>0?`\n(GitHubの返事: ${r.st} ${r.msg||''} / 使ったトークン: ${tail(r.tk)})`:'');
+async function pushKick(show){
+  const r=await kick(),ok=r.st==204;
+  if(show)alert(ok?'送信を始めました。1分ほどで届きます。':'始められませんでした。\n'+whyText(r));
+  return ok;
+}
+async function ghStatus(){
+  const has=!!(await getGh()),b=$('#ghs');if(!b)return;
+  b.innerHTML=has?'<span style="color:#16a34a;font-weight:700">すぐ送る: オン</span>(送ると、1分ほどで届きます)'
+    :`<span style="color:#b91c1c;font-weight:700">すぐ送る: オフ</span> このままだと、届くまで数分〜数時間かかることがあります。<a href=# onclick="tab='set';render();return false">設定する</a>`;
+}
+
+/* ---------- 設定 ---------- */
+async function set(){
+  users=await col('users');const sr=await col('serials');
+  $('#m').innerHTML=`<h2>登録ユーザー</h2><input id=q placeholder="名前・学籍番号で検索" oninput=ul()><div id=ul></div>
+  <h2>シリアルコード</h2><button class=b onclick=gen()>新しいコードを発行</button><div class=card>${sr.sort((a,b)=>b.createdAt-a.createdAt).map(s=>{const u=users.find(x=>x.id==s.usedBy);return `<div class=s>${s.id} / ${s.usedBy?'使用済み: '+e(u?u.last+' '+u.first:'(退会済)'):'未使用'}</div>`}).join('')||'<span class=s>まだありません</span>'}</div>
+  <h2>利用規約・プライバシーポリシー</h2><div class=card><button class="b g" onclick="showLegal('利用規約',TERMS)">利用規約を見る</button><button class="b g" onclick="showLegal('プライバシーポリシー',PRIV)">プライバシーポリシーを見る</button><button class=b onclick=editLegal()>2つを編集する</button></div>
+  <h2>スマホへの通知</h2><div class=card id=pushcard><p class=s>読み込み中…</p></div>
+  <h2>アプリ情報</h2>${verHtml()}`;
+  ul();pushCard();
+}
+async function editLegal(){
+  const o=await ask('利用規約・プライバシーポリシーを編集',[{l:'利用規約',n:'t',t:'area',r:12,v:TERMS},{l:'プライバシーポリシー',n:'p',t:'area',r:12,v:PRIV}]);if(!o)return;
+  if(!o.t.trim()||!o.p.trim())return alert('空にはできません');
+  await db.doc('settings/legal').set({terms:o.t,priv:o.p,updatedAt:Date.now()});TERMS=o.t;PRIV=o.p;alert('保存しました。新規登録の画面にすぐ反映されます。');
+}
+function ul(){const q=$v('#q').toLowerCase();
+  $('#ul').innerHTML=users.filter(u=>(u.last+u.first+u.sid).toLowerCase().includes(q)).map(u=>`<div class=card onclick="ud('${u.id}')" style=cursor:pointer><b>${e(u.last+' '+u.first)}</b>${u.banned?' <span class=tag style=background:#b91c1c>停止中</span>':''}${u.webOk?' <span class=tag style=background:#2563eb>Web可</span>':''}<div class=s>ID: ${e(u.sid)} / シリアル: ${e(u.serial)}</div></div>`).join('')||'<p class=s>該当なし</p>'}
+async function gen(){
+  let c;do{c=String(Math.floor(Math.random()*1e8)).padStart(8,'0')}while((await db.doc('serials/'+c).get()).exists);
+  await db.doc('serials/'+c).set({usedBy:null,createdAt:Date.now()});alert('発行しました: '+c);set();
+}
+async function ud(id){
+  const u=users.find(x=>x.id==id),its=await col('items');
+  const lg=(await col('logs')).filter(x=>x.uid==id).sort((a,b)=>b.at-a.at),ib=(await col('inbox')).filter(x=>x.uid==id&&x.type!='signup'&&x.type!='reset_done').sort((a,b)=>b.at-a.at);
+  $('#m').innerHTML=`<button class="b g" onclick=set()>戻る</button><div class=card><h3>${e(u.last+' '+u.first)}${u.banned?' (停止中)':''}</h3><p>ログインID: ${e(u.sid)}<br>シリアルコード: ${e(u.serial)}<br>登録日: ${fmt(u.createdAt)}${u.agreedAt?`<br>規約への同意: ${fmt(u.agreedAt)}`:''}</p>
+  <div class=row style="margin:8px 0;justify-content:space-between"><span>iPhone・iPadのブラウザ(Web版): <b>${u.webOk?'許可中':'許可しない'}</b></span><button class="b ${u.webOk?'r':''}" onclick="setWeb('${id}',${!u.webOk})">${u.webOk?'許可をやめる':'許可する'}</button></div>
+  <p class=s>オンにすると、この人は、Safariが使えなくても、iPhone・iPadのブラウザで使えます。ふつうは、オフです(ホーム画面に追加したアプリから使います)。</p>
+  <div class=row><button class=b onclick="edU('${id}')">名前を変更</button><button class="b ${u.banned?'':'r'}" onclick="ban('${id}',${!u.banned})">${u.banned?'停止を解除':'BAN(停止)'}</button><button class="b r" onclick="rmU('${id}')">アカウント削除</button></div></div>
+  <h3>見たファイル</h3>${lg.map(x=>`<div class=s>${fmt(x.at)} / ${e(its.find(i=>i.id==x.itemId)?.name||'(削除済)')}</div>`).join('')||'<p class=s>なし</p>'}
+  <h3>送信したメッセージ</h3>${ib.map(x=>`<div class=card><span class=s>${fmt(x.at)} / ${e(x.category||TN[x.type])}</span>${x.subject?`<div><b>${e(x.subject)}</b></div>`:''}<div style=white-space:pre-wrap>${e(x.body||x.note||'')}</div></div>`).join('')||'<p class=s>なし</p>'}`;
+}
+async function edU(id){const u=users.find(x=>x.id==id),o=await ask('名前を変更',[{l:'姓',n:'l',v:u.last},{l:'名',n:'f',v:u.first}]);if(!o)return;await db.doc('users/'+id).update({last:o.l,first:o.f});set()}
+async function setWeb(id,v){await db.doc('users/'+id).update({webOk:v});users=await col('users');ud(id)}
+async function ban(id,v){await db.doc('users/'+id).update({banned:v});set()}
+// アカウント削除: 学籍番号も空くので、同じ学籍番号で新しく登録し直せます(新しいシリアルコードが必要)
+async function rmU(id){
+  const u=users.find(x=>x.id==id);
+  if(!confirm('このアカウントを削除しますか?(元に戻せません)\n削除すると、同じ学籍番号で新しく登録できるようになります。'))return;
+  const b=db.batch();b.delete(db.doc('users/'+id));b.delete(db.doc('sids/'+(u.sidKey||(u.sid||'').toLowerCase())));
+  [u.authUid,id].filter((v,i,a)=>v&&a.indexOf(v)==i).forEach(a=>b.delete(db.doc('authmap/'+a)));
+  await b.commit();set();
+}
+</script></body></html>
