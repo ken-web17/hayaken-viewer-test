@@ -155,8 +155,8 @@ html.deadbot .fab{bottom:14px}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="firebase-config.js"></script>
-<script src="common.js?v=3.7.0"></script>
-<script src="legal.js?v=3.7.0"></script>
+<script src="common.js?v=3.8.0"></script>
+<script src="legal.js?v=3.8.0"></script>
 <script>
 function fixReload(){Promise.resolve(typeof auth!='undefined'&&auth.signOut()).finally(()=>location.reload())}
 window.onerror=m=>{document.body.insertAdjacentHTML('afterbegin','<div style="color:#dc2626;padding:14px;white-space:pre-wrap;font:14px sans-serif">エラー: '+String(m)+'\n\nCtrl+Shift+R で再読み込みしても直らないときは、このメッセージを開発者に伝えてください。\n<button onclick="fixReload()" style="margin-top:8px;padding:8px 14px">ログアウトして再読み込み</button></div>')};
@@ -235,13 +235,13 @@ async function doReset(){
 }
 
 /* ---------- 新規登録 ---------- */
-function regView(){if(GATE())return gateScreen();LR={};show(`<div class=auth><div class=box>${brandHtml('#1d4ed8','#fff',1)}<h1 class=lg>新規登録</h1><p class=sub>すべて必須です</p>${GATE()?'<p class=s style="margin:-6px 0 10px">登録したあとは、ホーム画面に追加して使います。</p>':''}
+function regView(){if(GATE())return gateScreen();LR={};show(`<div class=auth><div class=box>${brandHtml('#1d4ed8','#fff',1)}<h1 class=lg>新規登録</h1><p class=sub>シリアルコード以外は、すべて必須です</p>${GATE()?'<p class=s style="margin:-6px 0 10px">登録したあとは、ホーム画面に追加して使います。</p>':''}
 <div class=two><div><label>姓</label><input id=ln></div><div><label>名</label><input id=fn></div></div>
 <label>学籍番号(ログインIDになります)</label><input id=sid>
 <label>パスワード</label><input id=p1 type=password><p class=s style="margin:-8px 0 12px">${PWMSG}</p>
 <label>パスワード(確認)</label><input id=p2 type=password>
-<label>シリアルコード(8桁)</label><input id=sc inputmode=numeric maxlength=8>
-<p class=s style="margin:-8px 0 14px">シリアルコードは、はやけんに聞いて、教えてもらってください。</p>
+<label>シリアルコード(8桁・持っている人だけ)</label><input id=sc inputmode=numeric maxlength=8>
+<p class=s style="margin:-8px 0 14px">シリアルコードがなくても登録できます。ない場合は「本人確認がまだ」の状態になり、見られない教材があります。</p>
 <p class=s style="margin:0 0 6px">登録するには、2つとも開いて内容を確認してください</p>
 <div class=two><button class="b g" id=lt onclick="rdLegal('t')">利用規約を読む</button><button class="b g" id=lp2 onclick="rdLegal('p')">プライバシーポリシーを読む</button></div>
 <p id=er class=err></p>
@@ -255,24 +255,24 @@ function rdLegal(k){
 const sidOK=s=>{if(!/^\d{7}$/.test(s))return false;const n=+s;return n<=10||[2021,2022,2023,2024,2025,2026].some(y=>n>=y*1000+1&&n<=y*1000+250)};
 async function doReg(){
   const ln=$v('#ln').trim(),fn=$v('#fn').trim(),sid=$v('#sid').trim(),p=$v('#p1'),sc=$v('#sc').trim();
-  if(!ln||!fn||!sid||!p||!sc)return err('すべて入力してください');
+  if(!ln||!fn||!sid||!p)return err('シリアルコード以外は、すべて入力してください');
   if(!sidOK(sid))return err('学籍番号が正しくありません');
   if(!pwOK(p))return err('パスワードが条件を満たしていません');
   if(p!==$v('#p2'))return err('確認用パスワードが一致しません');
-  if(!/^\d{8}$/.test(sc))return err('シリアルコードは8桁の数字です');
+  if(sc&&!/^\d{8}$/.test(sc))return err('シリアルコードは8桁の数字です');
   const sk=sid.toLowerCase(),bt=$('#rb');
   try{if((await db.doc('sids/'+sk).get()).exists)return err('この学籍番号は、すでに登録されています')}catch(x){}
   const email=sk+'-'+rnd()+'@hayaken.app';bt.disabled=true;busy=true;let c;
   try{c=await auth.createUserWithEmailAndPassword(email,p)}catch(x){busy=false;bt.disabled=false;return err('登録できませんでした。もう一度お試しください')}
   try{
     const uid=c.user.uid,b=db.batch();
-    b.update(db.doc('serials/'+sc),{usedBy:uid});
-    b.set(db.doc('users/'+uid),{last:ln,first:fn,sid,sidKey:sk,serial:sc,authUid:uid,banned:false,createdAt:Date.now(),agreedAt:Date.now(),agreedVer:APP_VERSION});
+    if(sc)b.update(db.doc('serials/'+sc),{usedBy:uid});
+    b.set(db.doc('users/'+uid),{last:ln,first:fn,sid,sidKey:sk,serial:sc,verified:!!sc,verifiedVia:sc?'serial':null,verifiedAt:sc?Date.now():null,authUid:uid,banned:false,createdAt:Date.now(),agreedAt:Date.now(),agreedVer:APP_VERSION});
     b.set(db.doc('authmap/'+uid),{pid:uid});
     b.set(db.doc('sids/'+sk),{pid:uid,email,createdAt:Date.now()});
-    b.set(db.collection('inbox').doc(),{type:'signup',uid,name:ln+' '+fn,sid,serial:sc,at:Date.now()});
+    b.set(db.collection('inbox').doc(),{type:'signup',uid,name:ln+' '+fn,sid,serial:sc,verified:!!sc,at:Date.now()});
     await b.commit();
-  }catch(x){await c.user.delete();busy=false;bt.disabled=false;return err('シリアルコードが無効か、すでに使われています')}
+  }catch(x){await c.user.delete();busy=false;bt.disabled=false;return err(sc?'シリアルコードが無効か、すでに使われています':'登録できませんでした。もう一度お試しください')}
   busy=false;FIRST=true;await boot(c.user);if(!needFirstRun())showTutorial();
 }
 auth.onAuthStateChanged(u=>{if(busy)return;u?boot(u):loginView()});
@@ -339,7 +339,11 @@ const LOCK='<svg viewBox="0 0 24 24"><path d="M7 10V8a5 5 0 0 1 10 0v2h1a1 1 0 0
 const icon=it=>{if(it.type!='folder')return `<span class="ic ${it.type}">${it.type=='pdf'?'PDF':'TXT'}</span>`;const c=it.color||'#d97706';return `<span class="ic f" style="background:${c}22">${FOLDER.replace('<svg','<svg style="fill:'+c+'"')}${it.mark?`<b class=mk>${e(it.mark)}</b>`:''}</span>`};
 function meta(it){const d=days(it.expiry);
   return `<div class=s>${it.type=='folder'?'フォルダ':it.type=='pdf'?'PDF':'テキスト'} / v${it.version} / 有効期限: ${it.expiry||'なし'}${d!==null?` <span class="${d<=7?'red':''}">(あと${d}日)</span>`:''}</div>`}
-const lvl=x=>(!x.to||x.to.includes('all')||x.to.includes(PID))?'v':(x.pv&&(x.pv.includes('all')||x.pv.includes(PID)))?'p':'n'; // v=見れる p=プレビュー n=見れない
+const lvl0=x=>(!x.to||x.to.includes('all')||x.to.includes(PID))?'v':(x.pv&&(x.pv.includes('all')||x.pv.includes(PID)))?'p':'n'; // v=見れる p=プレビュー n=見れない
+// 本人確認がまだの人には、「本人確認済のみ」のファイル(vo が false 以外)は見せない
+const unv=()=>!!P&&P.verified===false;
+const lvl=x=>{const r=lvl0(x);return(r=='v'&&unv()&&x.vo!==false)?'n':r};
+const unvBanner=()=>unv()?'<div class=card style="background:#fff7ed;border-color:#fdba74"><b>本人確認がまだです</b><div class=s style="margin-top:4px">確認が済むまでは、見られない教材があります。本人確認の方法は、準備中です。</div></div>':'';
 // フォルダは、自分が見られる中身が1つでもあれば表示される
 const visible=x=>lvl(x)!='n'||(x.type=='folder'&&items.some(c=>c.parent==x.id&&visible(c)));
 const byOrd=(a,b)=>(a.order??1e9)-(b.order??1e9)||(a.type=='folder'?0:1)-(b.type=='folder'?0:1)||a.name.localeCompare(b.name);
@@ -390,7 +394,7 @@ const toTop=()=>{const w=document.querySelector('.mwrap');if(w)w.scrollTop=0};
 function drawShelf(){toTop();
   const parent=path[path.length-1]||'',pf=items.find(x=>x.id==parent);
   const seg=`<div class=seg><button class="${VP=='auto'?'on':''}" onclick="setView('auto')">自動</button><button class="${VP=='list'?'on':''}" onclick="setView('list')">${IC(I.list,18)}</button><button class="${VP=='tile'?'on':''}" onclick="setView('tile')">${IC(I.grid,18)}</button></div>`;
-  const head=path.length?`<div class=row2><button class="b g ib" onclick="path.pop();drawShelf()">${IC(I.back,18)}</button>${seg}</div><h2>${e(pf?.name)}</h2><p class=subt>${e(pf?.body)}</p>`:`<div class=row2><h2 style="margin:6px 0">本棚</h2>${seg}</div>`;
+  const head=path.length?`<div class=row2><button class="b g ib" onclick="path.pop();drawShelf()">${IC(I.back,18)}</button>${seg}</div><h2>${e(pf?.name)}</h2><p class=subt>${e(pf?.body)}</p>`:`<div class=row2><h2 style="margin:6px 0">本棚</h2>${seg}</div>${unvBanner()}`;
   const gs=[...new Set(items.filter(x=>x.genre&&visible(x)).map(x=>x.genre))];
   const gl=[...GENRES.filter(g=>gs.includes(g)),...gs.filter(g=>!GENRES.includes(g))];
   const bar=`<div class=sbar><div class=sin>${IC(I.search,18)}<input id=sq placeholder="さがす" value="${e(SQ.q)}" oninput="SQ.q=this.value;drawList()"><button class=sf onclick="SQ.open=!SQ.open;$('#spn').hidden=!SQ.open">${IC(I.sliders,18)}</button></div>
@@ -429,7 +433,7 @@ async function openFile(id){
 // 全ページを小さく並べたプレビュー(押すと、そのページから「ひらく」)
 async function drawThumbs(it){
   try{
-    const pdf=await getPdf(it.id,it.id+'@'+it.version),wm=P.last+' '+P.first+'  /  '+P.serial;
+    const pdf=await getPdf(it.id,it.id+'@'+it.version),wm=P.last+' '+P.first+'  /  '+(P.serial||P.sid);
     const box=$('#thumbs');if(!box||cur!=it.id)return;box.innerHTML='';
     for(let i=1;i<=pdf.numPages;i++){
       if(!$('#thumbs')||cur!=it.id)return;
@@ -500,7 +504,7 @@ async function openViewer(id,startPage){
     if(nt&&nt.exists){V.strokes=nt.data().strokes||[];V.stk=nt.data().stk||[];if(nt.data().ver&&nt.data().ver!=it.version)toast('新しいバージョンです。書き込みを引き継ぎました')}
     if(!$('#vw'))return;
     const box=$('#vp');box.innerHTML='';
-    const wm=P.last+' '+P.first+'  /  '+P.serial;
+    const wm=P.last+' '+P.first+'  /  '+(P.serial||P.sid);
     for(let i=1;i<=pdf.numPages;i++){
       if(!$('#vw'))return;
       const pg=await pdf.getPage(i),v1=pg.getViewport({scale:1}),vp=pg.getViewport({scale:Math.max(1.5,Math.min(3,1200/v1.width))});
@@ -670,7 +674,7 @@ async function dl(ink){
   if(!PDFDOC)return;
   try{
     await loadLib('pdflib');
-    const out=await PDFLib.PDFDocument.create(),txt=P.last+' '+P.first+'  /  '+P.serial,n=PDFDOC.numPages;
+    const out=await PDFLib.PDFDocument.create(),txt=P.last+' '+P.first+'  /  '+(P.serial||P.sid),n=PDFDOC.numPages;
     for(let i=1;i<=n;i++){
       toast(`作成中… ${i}/${n}`,true);
       const pg=await PDFDOC.getPage(i),v1=pg.getViewport({scale:1}),vp=pg.getViewport({scale:2.2}),c=document.createElement('canvas');
@@ -900,7 +904,7 @@ function nd(i){toTop();const n=_n[i];$('#m').innerHTML=`<button class="b g" oncl
 /* ---------- マイページ ---------- */
 function me(){
   $('#m').innerHTML=`<h2>マイページ</h2>
-  <div class=card><dl><dt>名前</dt><dd>${e(P.last+' '+P.first)}</dd><dt>ログインID</dt><dd>${e(P.sid)}</dd><dt>シリアルコード</dt><dd>${e(P.serial)}</dd><dt>パスワード</dt><dd>********</dd></dl></div>
+  <div class=card><dl><dt>名前</dt><dd>${e(P.last+' '+P.first)}</dd><dt>ログインID</dt><dd>${e(P.sid)}</dd><dt>シリアルコード</dt><dd>${e(P.serial||'なし')}</dd><dt>本人確認</dt><dd>${P.verified===false?'まだ(準備中)':'済み'}</dd><dt>パスワード</dt><dd>********</dd></dl></div>
   <details><summary>パスワードを変更する</summary><input id=op type=password placeholder=現在のパスワード><input id=n1 type=password placeholder=新しいパスワード><input id=n2 type=password placeholder=新しいパスワード(確認)>
    <p class=s>${PWMSG}</p><button class="b big" onclick=chgPw()>変更する</button></details>
   <details ontoggle="if(this.open)npRender('#npbox')"><summary>通知の設定</summary><div id=npbox><p class=s>読み込み中…</p></div></details>

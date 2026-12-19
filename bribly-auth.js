@@ -45,7 +45,7 @@
     if (!s.exists) throw new Error('このアカウントは利用できません');
     const d = s.data();
     if (d.banned) throw new Error('このアカウントは利用できません');
-    return { pid, uid: u.uid, sid: d.sid, last: d.last, first: d.first, name: ((d.last || '') + ' ' + (d.first || '')).trim() };
+    return { pid, uid: u.uid, sid: d.sid, last: d.last, first: d.first, name: ((d.last || '') + ' ' + (d.first || '')).trim(), verified: d.verified !== false };
   }
 
   let settle = null;
