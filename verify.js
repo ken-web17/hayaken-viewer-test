@@ -3,7 +3,8 @@
 const VF = { mode: 'id', img: null, ocr: null, stream: null, newName: null };
 const VF_AR = 85.6 / 54; // カードの縦横比
 // 学生証から切り抜く3か所(カード全体を 1 としたときの 左・上・幅・高さ)。サンプルの学生証から測った
-const VF_BOX = { sid: [.735, .337, .180, .060], name: [.505, .418, .240, .104], date: [.500, .728, .245, .062] };
+// 手ぶれに強いように、少し広めに切り抜く。生年月日(氏名の下)・住所(発行日の上)・印鑑(発行日の右下)には、かからない範囲
+const VF_BOX = { sid: [.712, .306, .263, .112], name: [.495, .402, .480, .124], date: [.492, .728, .303, .084] };
 const VF_PHOTO = [.045, .333, .284, .567]; // 顔写真の枠(撮るときの目安)
 const vfSleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -157,14 +158,13 @@ async function vfCamera() {
     <div class=vffr id=vffr><div class=vfph style="left:${ph[0]};top:${ph[1]};width:${ph[2]};height:${ph[3]}"></div></div>
     <div class=vfmsg id=vfm1>白い枠にカードを合わせ、顔写真が黄色い枠に入るようにしてください</div>
     <div class=vfmsg id=vfm2>文字がはっきり読めるように、明るいところで、ピントが合うまで待ってから撮ってください</div>
-    <div class=vfbar><button class="b g" onclick=vfHome()>やめる</button><button class=vfshot onclick=vfShot()>撮る</button>
-      <label class="b g" style="margin:0">写真から<input type=file accept="image/*" hidden onchange=vfFile(this)></label></div></div>`;
+    <div class=vfbar><button class="b g" onclick=vfHome()>やめる</button><button class=vfshot onclick=vfShot()>撮る</button></div></div>`;
   vfLayout(); addEventListener('resize', vfLayout);
   try {
     VF.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
     const v = $('#vfv'); if (v) { v.srcObject = VF.stream; v.play().catch(() => { }); }
   } catch (x) {
-    const m = $('#vfm2'); if (m) m.textContent = 'カメラを使えません。設定でカメラを許可するか、「写真から」で、カードがいっぱいに写った写真を選んでください。';
+    const m = $('#vfm2'); if (m) m.textContent = 'カメラを使えません。ブラウザの設定で、このサイトのカメラを許可してから、もう一度開いてください。';
   }
 }
 function vfLayout() {
@@ -185,18 +185,6 @@ function vfShot() {
   const c = document.createElement('canvas'); c.width = 1200; c.height = Math.round(1200 / VF_AR);
   c.getContext('2d').drawImage(v, (fr.left - ox) / s, (fr.top - oy) / s, fr.width / s, fr.height / s, 0, 0, c.width, c.height);
   vfCrop(c);
-}
-function vfFile(inp) {
-  const f = inp.files && inp.files[0]; if (!f) return;
-  const im = new Image();
-  im.onload = () => {
-    const w = im.naturalWidth, h = im.naturalHeight; let sw = w, sh = w / VF_AR; if (sh > h) { sh = h; sw = h * VF_AR; }
-    const c = document.createElement('canvas'); c.width = 1200; c.height = Math.round(1200 / VF_AR);
-    c.getContext('2d').drawImage(im, (w - sw) / 2, (h - sh) / 2, sw, sh, 0, 0, c.width, c.height);
-    URL.revokeObjectURL(im.src); vfCrop(c);
-  };
-  im.onerror = () => toast('写真を開けませんでした');
-  im.src = URL.createObjectURL(f);
 }
 // 3か所だけを切り抜いて、縦に並べた1枚にする(カード全体は、ここで捨てる)
 function vfCrop(card) {
