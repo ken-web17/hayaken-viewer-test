@@ -237,7 +237,7 @@ function vfPost() {
     let tok; try { tok = await auth.currentUser.getIdToken(); } catch (x) { return ng(x); }
     const x = new XMLHttpRequest(); x.open('POST', window.VERIFY_API); x.setRequestHeader('Content-Type', 'application/json'); x.timeout = 60000;
     x.upload.onload = () => { VFROWS[0].s = 'done'; VFROWS[1].s = 'doing'; VFROWS[1].x = '文字を読み取っています…'; vfDraw(); };
-    x.onload = () => { let j = null; try { j = JSON.parse(x.responseText); } catch (e2) { } if (x.status == 200 && j) ok(j); else ng(Object.assign(new Error('http'), { status: x.status })); };
+    x.onload = () => { let j = null; try { j = JSON.parse(x.responseText); } catch (e2) { } if (x.status == 200 && j) ok(j); else ng(Object.assign(new Error('http'), { status: x.status, code: j && j.error, step: j && j.step })); };
     x.onerror = () => ng(new Error('net')); x.ontimeout = () => ng(new Error('timeout'));
     x.send(JSON.stringify({ idToken: tok, img: VF.img }));
   });
@@ -250,7 +250,8 @@ async function vfRun() {
   try { j = await vfPost(); }
   catch (x) {
     VFROWS[0].s = 'wait'; VFROWS[1].s = 'wait'; VFROWS[1].x = ''; vfDraw();
-    return vfFail([x.status == 429 ? '今日は、試せる回数の上限に達しました。明日もう一度試すか、管理者に提出してください。' : '通信できませんでした。電波のよいところで、もう一度試してください。']);
+    const why = x.status ? '(サーバーのエラー: ' + x.status + (x.code ? ' ' + x.code : '') + (x.step ? ' / ' + x.step : '') + ')' : '(サーバーにつながりませんでした)';
+    return vfFail([x.status == 429 ? '今日は、試せる回数の上限に達しました。明日もう一度試すか、管理者に提出してください。' : '認証できませんでした。' + why + ' 電波のよいところで、もう一度試してください。直らないときは、この番号を、管理者に伝えてください。']);
   }
   VF.ocr = j.ocr || null;
   VFROWS[0].s = 'done'; VFROWS[1].s = 'doing'; VFROWS[1].x = vfOcrHtml(j.ocr); vfDraw(); await vfSleep(1000);
