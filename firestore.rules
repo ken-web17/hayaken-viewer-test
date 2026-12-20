@@ -1,0 +1,146 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{d}/documents {
+    function si() { return request.auth != null; }
+    function adm() { return si() && exists(/databases/$(d)/documents/admins/$(request.auth.uid)); }
+    // いまログインしている人の「利用者ID」(パスワード再設定後でも変わらないID)
+    function mypid() {
+      return exists(/databases/$(d)/documents/authmap/$(request.auth.uid))
+        ? get(/databases/$(d)/documents/authmap/$(request.auth.uid)).data.pid : request.auth.uid;
+    }
+    // パスワード再設定コード(書類IDが「学籍番号_コード」)
+    function rdoc() { return get(/databases/$(d)/documents/resets/$(request.resource.data.resetKey)).data; }
+    // 教材PDFの中身は、公開範囲に入っている人だけが読める
+    // 本人確認がまだの人(users の verified が false)は、「本人確認済のみ」のファイル(vo が false 以外)の中身を読めない
+    function myVerified() { return get(/databases/$(d)/documents/users/$(mypid())).data.get('verified', true) != false; }
+    function seen(i) {
+      let t = get(/databases/$(d)/documents/items/$(i)).data;
+      return (!('to' in t) || 'all' in t.to || mypid() in t.to) && (t.get('vo', true) == false || myVerified());
+    }
+
+    // 登録できる学籍番号(7桁)
+    function okSid(s) {
+      return s.matches('[0-9]{7}') && (
+        (s >= '0000000' && s <= '0000010') ||
+        (s >= '2021001' && s <= '2021250') || (s >= '2022001' && s <= '2022250') ||
+        (s >= '2023001' && s <= '2023250') || (s >= '2024001' && s <= '2024250') ||
+        (s >= '2025001' && s <= '2025250') || (s >= '2026001' && s <= '2026250'));
+    }
+
+    match /admins/{u} { allow read: if si() && request.auth.uid == u; }
+
+    // ログイン用アカウント(Auth)と、利用者データ(users)を結ぶ表
+    match /authmap/{a} {
+      allow read, create: if si() && request.auth.uid == a;
+      allow delete: if adm() || (si() && request.auth.uid == a);
+    }
+
+    match /users/{u} {
+      allow read: if si() && (request.auth.uid == u || resource.data.get('authUid', '') == request.auth.uid || adm());
+      // シリアルコードあり → 本人確認済で登録 / なし → 本人確認はまだ(verified=false)で登録
+      allow create: if si() && request.auth.uid == u
+        && okSid(request.resource.data.sidKey)
+        && ((request.resource.data.get('serial', '') != ''
+              && request.resource.data.get('verified', true) == true
+              && get(/databases/$(d)/documents/serials/$(request.resource.data.serial)).data.usedBy == null)
+            || (request.resource.data.get('serial', '') == ''
+              && request.resource.data.get('verified', true) == false));
+      // 順番: ①管理者 ②本人確認シリアルコードをあとから入力 ③パスワード再設定
+      allow update: if adm()
+        || (si() && mypid() == u && resource.data.get('verified', true) == false
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['serial', 'verified', 'verifiedVia', 'verifiedAt'])
+          && request.resource.data.verified == true && request.resource.data.verifiedVia == 'serial'
+          && request.resource.data.get('serial', '') != ''
+          && get(/databases/$(d)/documents/serials/$(request.resource.data.serial)).data.usedBy == null)
+        || (si() && request.resource.data.authUid == request.auth.uid
+          && rdoc().pid == u
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['authUid', 'resetKey']));
+      allow delete: if adm() || (si() && (request.auth.uid == u || resource.data.get('authUid', '') == request.auth.uid));
+    }
+
+    // 学籍番号 → ログイン用メールの対応表(ログイン前に読む必要があるため公開)
+    match /sids/{s} {
+      allow get: if true;
+      allow create: if si() && ((request.resource.data.pid == request.auth.uid
+          && getAfter(/databases/$(d)/documents/users/$(request.resource.data.pid)).data.sidKey == s) || rdoc().sid == s);
+      allow update: if si() && rdoc().sid == s;
+      allow delete: if adm() || (si() && get(/databases/$(d)/documents/users/$(resource.data.pid)).data.get('authUid', resource.data.pid) == request.auth.uid);
+    }
+
+    match /resets/{k} {
+      allow get: if true;
+      allow list: if adm();
+      allow create, update: if adm();
+      allow delete: if si();
+    }
+
+    match /settings/{s} { allow get: if true; allow write: if adm(); }
+
+    match /serials/{s} {
+      allow read, create: if adm();
+      allow update: if si() && resource.data.usedBy == null && request.resource.data.usedBy == mypid();
+    }
+
+    // 本人確認の申請(書類IDは「利用者ID_種類」。種類は id=学生証の提出 / serial=シリアル申請 / name=名前の変更)
+    match /vreqs/{r} {
+      allow get: if adm() || (si() && (resource == null || resource.data.pid == mypid()));
+      allow list: if adm();
+      allow delete: if adm() || (si() && resource.data.pid == mypid());
+      allow create: if si() && request.resource.data.pid == mypid() && request.resource.data.status == 'pending'
+        && request.resource.data.kind in ['id', 'serial', 'name']
+        && r == request.resource.data.pid + '_' + request.resource.data.kind
+        && request.resource.data.get('img', '').size() < 400000;
+      allow update: if adm() || (si() && resource.data.pid == mypid() && request.resource.data.pid == mypid()
+        && request.resource.data.status == 'pending' && request.resource.data.kind in ['id', 'serial', 'name']
+        && r == request.resource.data.pid + '_' + request.resource.data.kind
+        && request.resource.data.get('img', '').size() < 400000);
+    }
+    match /items/{i}   { allow read: if si(); allow write: if adm(); }
+    match /blobs/{i}   { allow read: if adm() || (si() && seen(i.split('_')[0])); allow write: if adm(); }
+    // プレビュー用のモザイク画像(最初から細かい文字が読めない画像なので、誰でも読める)
+    match /previews/{i} { allow read: if si(); allow write: if adm(); }
+    // 閲覧リクエスト(書類IDは「利用者ID_ファイルID」)
+    match /requests/{r} {
+      allow get: if adm() || (si() && (resource == null || resource.data.pid == mypid()));
+      allow list, delete: if adm();
+      allow create: if si() && request.resource.data.pid == mypid() && request.resource.data.status == 'pending';
+      allow update: if adm() || (si() && resource.data.pid == mypid()
+        && request.resource.data.pid == mypid() && request.resource.data.status == 'pending');
+    }
+    // ペン・付箋(自分だけが読み書きできる。書類IDは「利用者ID_ファイルID」)
+    match /notes/{r} {
+      allow get, delete: if si() && (resource == null || resource.data.pid == mypid());
+      allow create: if si() && request.resource.data.pid == mypid();
+      allow update: if si() && resource.data.pid == mypid() && request.resource.data.pid == mypid();
+    }
+    // 通知の登録情報と、ジャンルごとの通知設定(自分のものだけ。管理者は人数の確認のため読める)
+    match /pushsubs/{p} { allow read: if adm() || (si() && p == mypid()); allow write: if si() && p == mypid(); }
+    // 管理者だけが読み書きできる秘密(GitHubのトークン)
+    match /adminsecrets/{d2} { allow read, write: if adm(); }
+    match /nmeta/{p} { allow read, write: if si() && p == mypid(); }
+    match /notices/{i} { allow read: if si(); allow write: if adm(); }
+    match /logs/{i}    { allow create: if si(); allow read: if adm(); }
+    match /inbox/{i} {
+      allow create: if si() || (request.resource.data.type == 'reset'
+        && request.resource.data.keys().hasOnly(['type', 'sid', 'note', 'at']));
+      allow read, update, delete: if adm();
+    }
+
+    // ---- Bribly ID 連携: 他のアプリのデータ置き場(新しいアプリを作っても、ルールの変更は不要) ----
+    // 自分だけのデータ: apps/<アプリ名>/u/<利用者ID>/d/<名前>  (本人が読み書き・管理者は読める)
+    match /apps/{appId}/u/{p}/d/{n} {
+      allow read: if si() && (p == mypid() || adm());
+      allow write: if si() && p == mypid();
+    }
+    // みんなが読める自分の記録(ランキングなど): apps/<アプリ名>/board/<利用者ID>  (書けるのは本人だけ)
+    match /apps/{appId}/board/{p} {
+      allow read: if si();
+      allow write: if si() && p == mypid();
+    }
+    // 管理者が用意した内容: apps/<アプリ名>/pub/<名前>  (みんなが読める・書けるのは管理者だけ)
+    match /apps/{appId}/pub/{n} {
+      allow read: if si();
+      allow write: if adm();
+    }
+  }
+}
