@@ -14,7 +14,7 @@ function vfCss() {
   const s = document.createElement('style');
   s.textContent = `
 #vf{position:fixed;inset:0;z-index:60;background:#f1f5f9;overflow:auto;-webkit-overflow-scrolling:touch}
-.vfin{max-width:520px;margin:0 auto;padding:18px 16px 56px}
+.vfin{max-width:520px;margin:0 auto;padding:calc(18px + env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) calc(56px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
 .vfin h2{margin:12px 0 6px}
 .vfst{display:flex;gap:12px;align-items:flex-start;margin:14px 0}
 .vfn{flex:none;width:28px;height:28px;border-radius:50%;background:#1d4ed8;color:#fff;font-weight:800;display:flex;align-items:center;justify-content:center;font-size:14px}
@@ -138,7 +138,7 @@ function vfInfo() {
 async function vfCamera() {
   vfStop(); VF.img = null;
   const ph = VF_PHOTO.map(x => (x * 100).toFixed(2) + '%');
-  vfBox().innerHTML = `<div id=vfcam><video id=vfv autoplay playsinline muted></video>
+  vfBox().innerHTML = `<div id=vfcam><div id=vfsafe style="position:absolute;left:0;top:0;width:0;height:0;padding-top:env(safe-area-inset-top,0px);visibility:hidden"></div><video id=vfv autoplay playsinline muted></video>
     <div class=vffr id=vffr><div class=vfph style="left:${ph[0]};top:${ph[1]};width:${ph[2]};height:${ph[3]}"></div></div>
     <div class=vfmsg id=vfm1>白い枠にカードを合わせ、顔写真が黄色い枠に入るようにしてください</div>
     <div class=vfmsg id=vfm2>文字がはっきり読めるように、明るいところで、ピントが合うまで待ってから撮ってください</div>
@@ -155,10 +155,11 @@ function vfLayout() {
   const fr = $('#vffr'); if (!fr) { removeEventListener('resize', vfLayout); return; }
   const cw = innerWidth, ch = innerHeight;
   const w = Math.min(cw * .94, ch * .5 * VF_AR), h = w / VF_AR;
-  const x = (cw - w) / 2, y = Math.max(90, (ch - h) / 2 - 30);
+  const sf = $('#vfsafe'), st = sf ? sf.offsetHeight : 0; // ステータスバーの高さ
+  const x = (cw - w) / 2, y = Math.max(90 + st, (ch - h) / 2 - 30);
   fr.style.cssText += `;left:${x}px;top:${y}px;width:${w}px;height:${h}px`;
   const m1 = $('#vfm1'), m2 = $('#vfm2');
-  if (m1) m1.style.top = Math.max(12, y - 62) + 'px';
+  if (m1) m1.style.top = Math.max(12 + st, y - 62) + 'px';
   if (m2) m2.style.top = (y + h + 14) + 'px';
 }
 function vfShot() {
