@@ -225,9 +225,9 @@ function vfReview() {
 function vfNext() { VF.mode == 'id' ? vfRun() : vfSubmit('name'); }
 
 /* ---------- 進み具合の表示(アップ中 → 認証中 → 削除中) ---------- */
-const VP = [{ t: '切り抜いた画像をアップ中', s: 'wait', x: '' }, { t: '認証中', s: 'wait', x: '' }, { t: '撮影データを削除中', s: 'wait', x: '' }];
+const VFROWS = [{ t: '切り抜いた画像をアップ中', s: 'wait', x: '' }, { t: '認証中', s: 'wait', x: '' }, { t: '撮影データを削除中', s: 'wait', x: '' }];
 function vfDraw(extra) {
-  vfBox().innerHTML = `<div class=vfin><h2>本人確認</h2>${VP.map(p => `<div class=vfp><div class="vfi ${p.s}">${p.s == 'done' ? '✓' : ''}</div><div><b>${e(p.t)}</b><div class=s style="margin-top:2px">${p.x}</div></div></div>`).join('')}<div>${extra || ''}</div></div>`;
+  vfBox().innerHTML = `<div class=vfin><h2>本人確認</h2>${VFROWS.map(p => `<div class=vfp><div class="vfi ${p.s}">${p.s == 'done' ? '✓' : ''}</div><div><b>${e(p.t)}</b><div class=s style="margin-top:2px">${p.x}</div></div></div>`).join('')}<div>${extra || ''}</div></div>`;
 }
 const vfOcrHtml = o => o ? `学籍番号: ${e(o.sid || '(読めず)')}<br>氏名: ${e(o.name || '(読めず)')}<br>発行年月日: ${e(o.issued || '(読めず)')}` : '';
 const VF_PROB = { sid: '学籍番号が、登録情報と合いません。', name: '氏名が、登録情報と合いません。', date: '発行日が、今年度のものではありません(今年度に発行された学生証が必要です)。', read: '文字を、うまく読み取れませんでした。' };
@@ -236,39 +236,39 @@ function vfPost() {
   return new Promise(async (ok, ng) => {
     let tok; try { tok = await auth.currentUser.getIdToken(); } catch (x) { return ng(x); }
     const x = new XMLHttpRequest(); x.open('POST', window.VERIFY_API); x.setRequestHeader('Content-Type', 'application/json'); x.timeout = 60000;
-    x.upload.onload = () => { VP[0].s = 'done'; VP[1].s = 'doing'; VP[1].x = '文字を読み取っています…'; vfDraw(); };
+    x.upload.onload = () => { VFROWS[0].s = 'done'; VFROWS[1].s = 'doing'; VFROWS[1].x = '文字を読み取っています…'; vfDraw(); };
     x.onload = () => { let j = null; try { j = JSON.parse(x.responseText); } catch (e2) { } if (x.status == 200 && j) ok(j); else ng(Object.assign(new Error('http'), { status: x.status })); };
     x.onerror = () => ng(new Error('net')); x.ontimeout = () => ng(new Error('timeout'));
     x.send(JSON.stringify({ idToken: tok, img: VF.img }));
   });
 }
 async function vfRun() {
-  VP.forEach(p => { p.s = 'wait'; p.x = ''; }); VF.ocr = null;
+  VFROWS.forEach(p => { p.s = 'wait'; p.x = ''; }); VF.ocr = null;
   if (!window.VERIFY_API) { vfDraw(); return vfFail(['即日認証は、まだ使えません。管理者に提出してください。']); }
-  VP[0].s = 'doing'; vfDraw();
+  VFROWS[0].s = 'doing'; vfDraw();
   let j;
   try { j = await vfPost(); }
   catch (x) {
-    VP[0].s = 'wait'; VP[1].s = 'wait'; VP[1].x = ''; vfDraw();
+    VFROWS[0].s = 'wait'; VFROWS[1].s = 'wait'; VFROWS[1].x = ''; vfDraw();
     return vfFail([x.status == 429 ? '今日は、試せる回数の上限に達しました。明日もう一度試すか、管理者に提出してください。' : '通信できませんでした。電波のよいところで、もう一度試してください。']);
   }
   VF.ocr = j.ocr || null;
-  VP[0].s = 'done'; VP[1].s = 'doing'; VP[1].x = vfOcrHtml(j.ocr); vfDraw(); await vfSleep(1000);
-  VP[1].s = 'done'; vfDraw();
+  VFROWS[0].s = 'done'; VFROWS[1].s = 'doing'; VFROWS[1].x = vfOcrHtml(j.ocr); vfDraw(); await vfSleep(1000);
+  VFROWS[1].s = 'done'; vfDraw();
   if (j.verified) { await vfDelete(); return vfOk(); }
   vfFail((j.problems || []).map(k => VF_PROB[k]).filter(Boolean));
 }
 async function vfDelete() {
-  VP[2].s = 'doing'; VP[2].x = ''; vfDraw();
+  VFROWS[2].s = 'doing'; VFROWS[2].x = ''; vfDraw();
   VF.img = null; VF.ocr = null; // 撮影データを、端末から捨てる
-  await vfSleep(1500); VP[2].s = 'done'; vfDraw(); await vfSleep(500);
+  await vfSleep(1500); VFROWS[2].s = 'done'; vfDraw(); await vfSleep(500);
 }
 function vfOk() {
   vfBox().innerHTML = `<div class=vfin style="text-align:center"><h2 style="color:#166534;margin-top:40px">本人確認が完了しました</h2>
     <p class=s>撮影データは、削除しました。</p><button class="b big" onclick=vfClose()>閉じる</button></div>`;
 }
 function vfFail(msgs) {
-  VP[2].x = 'やり直す場合は、すぐに削除します。管理者に提出する場合は、確認が終わるまで残ります。';
+  VFROWS[2].x = 'やり直す場合は、すぐに削除します。管理者に提出する場合は、確認が終わるまで残ります。';
   vfDraw(`<div class=vfwarn><b>即時認証ができませんでした</b><ul style="margin:8px 0 0;padding-left:20px;font-size:14px">${msgs.map(m => `<li>${e(m)}</li>`).join('')}</ul></div>
     <button class="b big" onclick=vfRetry()>もう一度、読み直す<small>画像は削除します</small></button>
     <button class="b g big" onclick="vfSubmit('id')">このまま管理者に提出する<small>最大3日かかります。画像は、確認が終わるまで保存され、管理者が確認したあとで削除されます</small></button>
