@@ -1,6 +1,6 @@
 /* 本人確認(学生証・シリアルコード・名前の変更)。index.html から読み込まれる。
    使うもの: auth, db, P, PID, $, $v, e, fmt, toast, syncNow(index.html のもの) */
-const VF = { mode: 'id', img: null, ocr: null, stream: null, newName: null };
+const VF = { img: null, ocr: null, stream: null };
 const VF_AR = 85.6 / 54; // カードの縦横比
 // 学生証から切り抜く3か所(カード全体を 1 としたときの 左・上・幅・高さ)。サンプルの学生証から測った
 // 手ぶれに強いように、少し広めに切り抜く。生年月日(氏名の下)・住所(発行日の上)・印鑑(発行日の右下)には、かからない範囲
@@ -31,6 +31,9 @@ function vfCss() {
 .vfbar{position:absolute;left:0;right:0;bottom:0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));display:flex;gap:10px;align-items:center;justify-content:center}
 .vfshot{width:72px;height:72px;border-radius:50%;border:4px solid #fff;background:#1d4ed8;color:#fff;font-weight:800;font-size:15px}
 .vfwarn{background:#fff7ed;border:1px solid #fdba74;border-radius:12px;padding:14px;margin:14px 0}
+.vfpick{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 16px;cursor:pointer;margin:12px 0}
+.vfpick:active{background:#eff6ff}
+.vfarr{flex:none;font-size:28px;color:#94a3b8}
 `;
   document.head.append(s);
 }
@@ -50,44 +53,48 @@ function vfClose() {
 }
 function vfOpen() { vfBox(); vfHome(); }
 
-/* ---------- 最初の画面 ---------- */
+/* ---------- 最初の画面(①か②を、押して選ぶ) ---------- */
 async function vfHome() {
   vfStop(); VF.img = null; VF.ocr = null;
   const d = vfBox();
   d.innerHTML = `<div class=vfin><button class="b g" onclick=vfClose()>閉じる</button><h2>本人確認</h2><p class=s>読み込み中…</p></div>`;
   const rq = {};
-  try { for (const k of ['id', 'serial', 'name']) { const s = await db.doc('vreqs/' + PID + '_' + k).get(); if (s.exists) rq[k] = s.data(); } } catch (x) { }
-  const ver = P.verified !== false;
-  const nameBox = `<div class=card><b>名前の変更</b>
-    <div class=s style="margin:4px 0 10px">名前を変えるときは、そのたびに、学生証での本人確認が必要です(管理者が確認します。最大3日)。</div>
-    ${rq.name ? `<div class=vfwarn style="margin:0 0 10px">申請ずみ: ${e(rq.name.newLast + ' ' + rq.name.newFirst)} (${fmt(rq.name.at)})。管理者の確認をお待ちください。</div>` : ''}
-    <button class="b g big" onclick=vfNameStart()>名前を変更する</button></div>`;
-  if (ver) {
+  try { for (const k of ['id', 'serial']) { const s = await db.doc('vreqs/' + PID + '_' + k).get(); if (s.exists) rq[k] = s.data(); } } catch (x) { }
+  if (P.verified !== false) {
     d.innerHTML = `<div class=vfin><button class="b g" onclick=vfClose()>閉じる</button><h2>本人確認</h2>
-      <div class=card style="background:#f0fdf4"><b style="color:#166534">本人確認は済んでいます</b></div>${nameBox}</div>`;
+      <div class=card style="background:#f0fdf4"><b style="color:#166534">本人確認は済んでいます</b></div></div>`;
     return;
   }
   d.innerHTML = `<div class=vfin><button class="b g" onclick=vfClose()>閉じる</button><h2>本人確認</h2>
-    <p class=s>本人確認が済むと、「本人確認済の人だけに見せる」教材も見られます。方法は2つあります。</p>
-    <div class=card><b>① 学生証で確認する(おすすめ)</b>
-      <div class=s style="margin:4px 0 10px">条件がそろえば、その場で完了します。</div>
-      ${rq.id ? `<div class=vfwarn style="margin:0 0 10px">提出ずみ (${fmt(rq.id.at)})。管理者の確認をお待ちください(最大3日)。</div>` : ''}
-      <button class="b big" onclick="vfPrivacy('id')">学生証で確認する</button></div>
-    <div class=card><b>② 本人確認シリアルコード</b>
-      <div class=s style="margin:4px 0 10px">管理者に申請すると、コードを渡します。最大で3日かかります。</div>
-      ${rq.serial ? `<div class=vfwarn style="margin:0 0 10px">申請ずみ (${fmt(rq.serial.at)})。コードが届くまで、お待ちください。</div>` : `<button class="b g big" onclick=vfSerialReq()>コードを申請する</button>`}
-      <label>コードを受け取った人は、ここに入力</label>
-      <input id=vfsc inputmode=numeric maxlength=8 placeholder=8桁の数字><p id=er class=err></p>
-      <button class="b big" onclick=vfUseSerial()>コードで確認する</button></div>
-    ${nameBox}</div>`;
+    <p class=s>本人確認が済むと、「本人確認済の人だけに見せる」教材も見られます。方法を選んでください。</p>
+    <div class="card vfpick" onclick="vfPrivacy()"><div><b>① 学生証で確認する</b> <span class=chip style="background:#16a34a;margin:0 0 0 6px">おすすめ</span>
+      <div class=s style="margin-top:4px">条件がそろえば、その場で完了します。</div>
+      ${rq.id ? `<div class=s style="margin-top:6px;color:#b45309">提出ずみ (${fmt(rq.id.at)})。管理者の確認をお待ちください。</div>` : ''}</div><span class=vfarr>›</span></div>
+    <div class="card vfpick" onclick="vfSerial()"><div><b>② 本人確認シリアルコード</b>
+      <div class=s style="margin-top:4px">管理者からコードを受け取って、確認します。最大3日かかります。</div>
+      ${rq.serial ? `<div class=s style="margin-top:6px;color:#b45309">申請ずみ (${fmt(rq.serial.at)})。コードが届くまで、お待ちください。</div>` : ''}</div><span class=vfarr>›</span></div></div>`;
 }
 
+/* ---------- ②シリアルコード(申請と入力は、この画面で) ---------- */
+async function vfSerial() {
+  const d = vfBox();
+  d.innerHTML = `<div class=vfin><button class="b g" onclick=vfHome()>戻る</button><h2>本人確認シリアルコード</h2><p class=s>読み込み中…</p></div>`;
+  let rq = null; try { const s = await db.doc('vreqs/' + PID + '_serial').get(); if (s.exists) rq = s.data(); } catch (x) { }
+  d.innerHTML = `<div class=vfin><button class="b g" onclick=vfHome()>戻る</button><h2>本人確認シリアルコード</h2>
+    <div class=vfst><div class=vfn>1</div><div><b>コードを申請する</b><div class=s style="margin-top:2px;font-size:13px">申請は、管理者に届きます。</div></div></div>
+    <div class=vfst><div class=vfn>2</div><div><b>管理者から、コードを受け取る</b><div class=s style="margin-top:2px;font-size:13px">最大3日かかります。アプリの外で、直接伝えられます。</div></div></div>
+    <div class=vfst><div class=vfn>3</div><div><b>ここにコードを入力して、確認する</b></div></div>
+    ${rq ? `<div class=vfwarn>申請ずみ (${fmt(rq.at)})。コードが届くまで、お待ちください。</div>` : `<button class="b big" onclick=vfSerialReq()>コードを申請する</button>`}
+    <div class=card><label>コードを受け取ったら、ここに入力</label>
+      <input id=vfsc inputmode=numeric maxlength=8 placeholder=8桁の数字><p id=er class=err></p>
+      <button class="b big" onclick=vfUseSerial()>コードを確認する</button></div></div>`;
+}
 async function vfSerialReq() {
   try {
     await db.doc('vreqs/' + PID + '_serial').set({ pid: PID, kind: 'serial', status: 'pending', at: Date.now(), name: P.last + ' ' + P.first, sid: P.sid });
     toast('申請しました');
   } catch (x) { toast('申請できませんでした'); }
-  vfHome();
+  vfSerial();
 }
 async function vfUseSerial() {
   const sc = $v('#vfsc').trim();
@@ -102,52 +109,29 @@ async function vfUseSerial() {
   vfClose();
 }
 
-/* ---------- プライバシーの説明(手順・取得するもの・削除) ---------- */
-function vfPrivacy(mode) {
-  VF.mode = mode; vfStop();
-  const st = mode == 'id' ? [
+/* ---------- ①学生証: プライバシーの説明(手順・取得するもの・削除) ---------- */
+function vfPrivacy() {
+  vfStop();
+  const st = [
     ['学生証を、枠に合わせて撮ります。', '撮った写真は、端末の中だけで扱います。'],
     ['必要な3か所だけを、端末の中で切り抜きます。', '学籍番号・氏名・発行日だけです。住所・生年月日・顔写真は、切り抜かれず、保存も送信もされません。'],
     ['切り抜いた画像を、文字認識のために送ります。', '認証用のサーバーに送ります。文字の読み取りには、Google の Gemini を使います。管理者には送られません。'],
     ['登録情報と合えば、その場で完了します。', '完了したら、画像はすぐに削除します。サーバーには保存しません。'],
     ['合わなかったときは、選べます。', 'もう一度撮る(画像は削除)か、管理者に提出するかを選べます。提出すると、確認が終わるまで画像が保存され(最大3日)、管理者が確認したあとで削除します。']
-  ] : [
-    ['学生証を、枠に合わせて撮ります。', '撮った写真は、端末の中だけで扱います。'],
-    ['必要な3か所だけを、端末の中で切り抜きます。', '学籍番号・氏名・発行日だけです。住所・生年月日・顔写真は、切り抜かれず、保存も送信もされません。'],
-    ['切り抜いた画像を、管理者に提出します。', '確認が終わるまで保存され(最大3日)、管理者が確認したあとで削除します。文字認識のサービスには、送りません。'],
-    ['管理者が確認すると、名前が変更されます。', 'お知らせでお伝えします。']
   ];
   vfBox().innerHTML = `<div class=vfin><button class="b g" onclick=vfHome()>戻る</button><h2>プライバシーについて</h2>
     <p class=s>学生証には、住所などの情報もあります。取るのは、必要なものだけです。</p>
     ${st.map((x, i) => `<div class=vfst><div class=vfn>${i + 1}</div><div><b>${e(x[0])}</b><div class=s style="margin-top:2px;font-size:13px">${e(x[1])}</div></div></div>`).join('')}
-    <button class="b big" onclick=vfAgree()>同意して開始</button></div>`;
+    <button class="b big" onclick=vfInfo()>同意して開始</button></div>`;
 }
-function vfAgree() { VF.mode == 'id' ? vfInfo() : vfCamera(); }
 
 /* ---------- 登録情報の確認 ---------- */
 function vfInfo() {
-  vfBox().innerHTML = `<div class=vfin><button class="b g" onclick="vfPrivacy('id')">戻る</button><h2>登録情報の確認</h2>
+  vfBox().innerHTML = `<div class=vfin><button class="b g" onclick=vfPrivacy()>戻る</button><h2>登録情報の確認</h2>
     <p>Bribly ID に登録している情報は、正しいですか?</p>
     <div class=card><dl><dt>氏名</dt><dd>${e(P.last + ' ' + P.first)}</dd><dt>学籍番号</dt><dd>${e(P.sid)}</dd></dl></div>
-    <button class="b big" onclick=vfCamera()>正しい。撮影へ進む</button>
-    <button class="b g big" onclick=vfNameStart()>修正したい<small>修正には、学生証での確認が必要です(管理者が確認。最大3日)</small></button></div>`;
-}
-
-/* ---------- 名前の変更 ---------- */
-function vfNameStart() {
-  VF.mode = 'name';
-  vfBox().innerHTML = `<div class=vfin><button class="b g" onclick=vfHome()>戻る</button><h2>名前の変更</h2>
-    <p class=s>いまの名前: ${e(P.last + ' ' + P.first)}</p>
-    <div class=two><div><label>姓</label><input id=nl value="${e(P.last)}"></div><div><label>名</label><input id=nf value="${e(P.first)}"></div></div>
-    <p class=s>学生証に書かれている名前に、合わせてください。変更には、学生証での本人確認が必要です。管理者が確認します(最大3日)。</p>
-    <p id=er class=err></p><button class="b big" onclick=vfNameNext()>次へ</button></div>`;
-}
-function vfNameNext() {
-  const l = $v('#nl').trim(), f = $v('#nf').trim();
-  if (!l || !f) return err('姓と名を入力してください');
-  if (l == P.last && f == P.first) return err('いまの名前と同じです');
-  VF.newName = { last: l, first: f };
-  vfPrivacy('name');
+    <p class=s>学生証と、ちがうところがあるときは、先に管理者に連絡してください。ちがったまま進むと、即時認証はできません。</p>
+    <button class="b big" onclick=vfCamera()>正しい。撮影へ進む</button></div>`;
 }
 
 /* ---------- カメラ ---------- */
@@ -210,7 +194,7 @@ function vfReview() {
     <button class="b big" onclick=vfNext()>このまま進む</button>
     <button class="b g big" onclick=vfCamera()>やり直す</button></div>`;
 }
-function vfNext() { VF.mode == 'id' ? vfRun() : vfSubmit('name'); }
+function vfNext() { vfRun(); }
 
 /* ---------- 進み具合の表示(アップ中 → 認証中 → 削除中) ---------- */
 const VFROWS = [{ t: '切り抜いた画像をアップ中', s: 'wait', x: '' }, { t: '認証中', s: 'wait', x: '' }, { t: '撮影データを削除中', s: 'wait', x: '' }];
@@ -260,18 +244,16 @@ function vfFail(msgs) {
   VFROWS[2].x = 'やり直す場合は、すぐに削除します。管理者に提出する場合は、確認が終わるまで残ります。';
   vfDraw(`<div class=vfwarn><b>即時認証ができませんでした</b><ul style="margin:8px 0 0;padding-left:20px;font-size:14px">${msgs.map(m => `<li>${e(m)}</li>`).join('')}</ul></div>
     <button class="b big" onclick=vfRetry()>もう一度、読み直す<small>画像は削除します</small></button>
-    <button class="b g big" onclick="vfSubmit('id')">このまま管理者に提出する<small>最大3日かかります。画像は、確認が終わるまで保存され、管理者が確認したあとで削除されます</small></button>
+    <button class="b g big" onclick="vfSubmit()">このまま管理者に提出する<small>最大3日かかります。画像は、確認が終わるまで保存され、管理者が確認したあとで削除されます</small></button>
     <button class="b g big" onclick=vfHome()>あとにする(画像は削除します)</button>`);
 }
 async function vfRetry() { await vfDelete(); vfCamera(); }
 
-/* ---------- 管理者への提出(学生証・名前の変更) ---------- */
-async function vfSubmit(kind) {
+/* ---------- 管理者への提出(学生証) ---------- */
+async function vfSubmit() {
   if (!VF.img) return vfHome();
-  const d = { pid: PID, kind, status: 'pending', at: Date.now(), name: P.last + ' ' + P.first, sid: P.sid, img: VF.img };
-  if (kind == 'id') d.ocr = VF.ocr || null;
-  if (kind == 'name') { d.newLast = VF.newName.last; d.newFirst = VF.newName.first; }
-  try { await db.doc('vreqs/' + PID + '_' + kind).set(d); }
+  const d = { pid: PID, kind: 'id', status: 'pending', at: Date.now(), name: P.last + ' ' + P.first, sid: P.sid, img: VF.img, ocr: VF.ocr || null };
+  try { await db.doc('vreqs/' + PID + '_id').set(d); }
   catch (x) { return toast('提出できませんでした。もう一度お試しください'); }
   VF.img = null; VF.ocr = null;
   vfBox().innerHTML = `<div class=vfin style="text-align:center"><h2 style="margin-top:40px">提出しました</h2>

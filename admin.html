@@ -47,8 +47,8 @@ html,body{overscroll-behavior:none}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="firebase-config.js"></script>
-<script src="common.js?v=3.9.3"></script>
-<script src="legal.js?v=3.9.3"></script>
+<script src="common.js?v=3.10.0"></script>
+<script src="legal.js?v=3.10.0"></script>
 <script>
 function fixReload(){Promise.resolve(typeof auth!='undefined'&&auth.signOut()).finally(()=>location.reload())}
 window.onerror=m=>{document.body.insertAdjacentHTML('afterbegin','<div style="color:#b91c1c;padding:14px;white-space:pre-wrap;font:14px sans-serif">エラー: '+String(m)+'\n\nCtrl+Shift+R で再読み込みしても直らないときは、このメッセージを開発者に伝えてください。\n<button onclick="fixReload()" style="margin-top:8px;padding:8px 14px">ログアウトして再読み込み</button></div>')};
@@ -312,9 +312,9 @@ async function lg(id){
 
 /* ---------- お知らせ ---------- */
 function subBar(){return `<div class=row style=margin-bottom:10px>${[['send','送付'],['hist','送付済み'],['inbox','受信']].map(s=>`<button class="b ${sub==s[0]?'on2':'g'}" onclick="sub='${s[0]}';news()">${s[1]}</button>`).join('')}</div>`}
-const need=x=>!x.handled&&((x.type=='contact'&&x.wantReply)||x.type=='reset'||(x.type=='access'&&x.status=='pending'));
-const FL=[['all','すべて'],['access','閲覧リクエスト'],['contact','連絡・相談'],['reset','パスワード再設定'],['signup','新規登録'],['withdraw','退会']];
-const TN={access:'閲覧リクエスト',signup:'新規登録',contact:'連絡・相談',withdraw:'退会',reset:'パスワード再設定の申請',reset_done:'パスワード再設定の完了'};
+const need=x=>!x.handled&&((x.type=='contact'&&x.wantReply)||x.type=='reset'||(x.type=='access'&&x.status=='pending')||(x.type=='verify'&&x.status=='pending'));
+const FL=[['all','すべて'],['access','閲覧リクエスト'],['contact','連絡・相談'],['reset','パスワード再設定'],['verify','本人確認'],['signup','新規登録'],['withdraw','退会']];
+const TN={access:'閲覧リクエスト',signup:'新規登録',contact:'連絡・相談',withdraw:'退会',reset:'パスワード再設定の申請',verify:'本人確認の申請',reset_done:'パスワード再設定の完了'};
 async function news(pre){
   pre=pre||NEXTPRE||undefined;NEXTPRE=null;
   users=await col('users');
@@ -327,22 +327,106 @@ async function news(pre){
     return;
   }
   const rq=(await col('requests')).map(r=>({...r,type:'access',uid:r.pid}));
-  const all=[...(await col('inbox')),...rq].sort((a,b)=>b.at-a.at);RS=await col('resets');
+  // 本人確認の申請(学生証の提出・シリアルの申請)。済んだ人・退会した人の古い申請は、画像ごと自動で消す
+  let vr=await col('vreqs');
+  {const old=!users.length?[]:vr.filter(r=>{const u=users.find(z=>z.id==r.pid);return !u||u.verified!==false||!['id','serial'].includes(r.kind)}); // ユーザー一覧が読めていないときは、何も消さない
+   if(old.length){try{const b=db.batch();old.forEach(r=>b.delete(db.doc('vreqs/'+r.id)));await b.commit()}catch(x){}}
+   vr=vr.filter(r=>!old.includes(r)).map(r=>({...r,type:'verify',uid:r.pid}))}
+  VK=vr;
+  const all=[...(await col('inbox')),...rq,...vr].sort((a,b)=>b.at-a.at);RS=await col('resets');
   badge();
   const l=all.filter(x=>flt=='all'||x.type==flt||(flt=='reset'&&x.type=='reset_done'));window._i=l;
-  const pend=all.filter(x=>x.type=='reset'&&need(x)).length,pendA=rq.filter(x=>x.status=='pending').length,pendC=all.filter(x=>x.type=='contact'&&need(x)).length;
-  $('#m').innerHTML=subBar()+`<div class=row style=margin-bottom:6px>${FL.map(f=>`<button class="b ${flt==f[0]?'on2':'g'}" onclick="flt='${f[0]}';news()">${f[1]}${({reset:pend,access:pendA,contact:pendC}[f[0]])?` (${{reset:pend,access:pendA,contact:pendC}[f[0]]})`:''}</button>`).join('')}</div>`+
+  const pend=all.filter(x=>x.type=='reset'&&need(x)).length,pendA=rq.filter(x=>x.status=='pending').length,pendC=all.filter(x=>x.type=='contact'&&need(x)).length,pendV=vr.filter(x=>x.status=='pending').length;
+  $('#m').innerHTML=subBar()+`<div class=row style=margin-bottom:6px>${FL.map(f=>`<button class="b ${flt==f[0]?'on2':'g'}" onclick="flt='${f[0]}';news()">${f[1]}${({reset:pend,access:pendA,contact:pendC,verify:pendV}[f[0]])?` (${{reset:pend,access:pendA,contact:pendC,verify:pendV}[f[0]]})`:''}</button>`).join('')}</div>`+(flt=='verify'?vkBar():'')+
   (l.map((x,i)=>{
     const u=users.find(z=>z.id==x.uid||(x.sid&&(z.sid||'').toLowerCase()==x.sid.toLowerCase()));
     const nm=x.name||(u?u.last+' '+u.first:'(未登録の学籍番号)');
     const codes=x.type=='reset'?RS.filter(r=>r.sid==x.sid.toLowerCase()):[];
-    return `<div class="card ${need(x)?'hl':''}"><span class=tag>${TN[x.type]}</span><b>${e(nm)}</b> (${e(x.sid||'')}) <span class=s>${fmt(x.at)}</span>
+    return `<div class="card ${need(x)?'hl':''}">${x.type=='verify'&&x.status=='pending'?`<input type=checkbox class=vkc data-i="${i}" style="float:right;width:24px;height:24px">`:''}<span class=tag>${TN[x.type]}</span><b>${e(nm)}</b> (${e(x.sid||'')}) <span class=s>${fmt(x.at)}</span>
    ${x.type=='signup'?`<div class=s>シリアルコード: ${e(x.serial||'なし')}${x.verified===false?' (本人確認はまだ)':''}</div>`
     :x.type=='reset'?`${codes.map(r=>`<div style="margin-top:6px">発行済みコード: <b style="font-size:18px;letter-spacing:2px">${e(r.code)}</b> <span class=s>(${fmt(r.exp)}まで)</span></div>`).join('')}`
     :x.type=='access'?`<div class=s>ファイル: <b>${e(x.itemName)}</b> / ${x.status=='pending'?'<b style=color:#b91c1c>承認待ち</b>':x.status=='approved'?'承認済み':'見送り'}</div>`
+    :x.type=='verify'?vkBody(x,u)
     :x.type=='reset_done'?`<div class=s>新しいパスワードが設定されました</div>`
     :`<div class=s>${e(x.category||'')}${x.wantReply?' 【返信希望】':''}</div>${x.subject?`<div><b>${e(x.subject)}</b></div>`:''}<div style="white-space:pre-wrap">${e(x.body)}</div>`}
-   <div class=row style=margin-top:8px>${x.type=='contact'?`<button class=b onclick="reply(${i})">返信</button>`:''}${need(x)&&x.type!='access'?`<button class="b g" onclick="done('${x.id}')">対応済みにする</button>`:''}${x.type=='access'&&x.status=='pending'?`<button class=b onclick="apv(${i},true)">承認</button><button class="b r" onclick="apv(${i},false)">見送り</button>`:''}${x.type=='reset'?`<button class=b onclick="issue(${i})">${codes.length?'コードを再発行':'コードを発行'}</button>`:''}<button class="b g" onclick="delI('${x.id}','${x.type=='access'?'requests':'inbox'}')">削除</button></div></div>`}).join('')||'<p class=s>受信はありません</p>');
+   <div class=row style=margin-top:8px>${x.type=='contact'?`<button class=b onclick="reply(${i})">返信</button>`:''}${need(x)&&x.type!='access'&&x.type!='verify'?`<button class="b g" onclick="done('${x.id}')">対応済みにする</button>`:''}${x.type=='verify'?vkBtns(x,i):''}${x.type=='access'&&x.status=='pending'?`<button class=b onclick="apv(${i},true)">承認</button><button class="b r" onclick="apv(${i},false)">見送り</button>`:''}${x.type=='reset'?`<button class=b onclick="issue(${i})">${codes.length?'コードを再発行':'コードを発行'}</button>`:''}<button class="b g" onclick="delI('${x.id}','${x.type=='access'?'requests':x.type=='verify'?'vreqs':'inbox'}')">削除</button></div></div>`}).join('')||'<p class=s>受信はありません</p>');
+}
+/* ---------- 本人確認(お知らせの「本人確認」)。パスワード再設定と同じ画面で、まとめて処理できる ---------- */
+let VK=[];
+const vkImg=r=>r.img?`<img src="${e(r.img)}" style="width:100%;max-width:420px;display:block;margin:8px 0;border:1px solid #cbd5e1;border-radius:8px;background:#fff">`:'';
+function vkBody(x,u){
+  u=u||{};
+  if(x.kind=='id')return `<div class=s>学生証の画像を提出しました</div>
+    ${x.ocr?`<div class=s>文字認識の結果: 学籍番号 ${e(x.ocr.sid||'-')} / 氏名 ${e(x.ocr.name||'-')} / 発行日 ${e(x.ocr.issued||'-')}</div>`:'<div class=s>文字認識は、していません</div>'}
+    <div class=s>登録: ${e((u.last||'')+' '+(u.first||''))} / ${e(u.sid||'')}</div>${vkImg(x)}`;
+  return x.status=='issued'
+    ?`<div class=s>シリアルコードを申請しました(発行ずみ)</div><div style="margin-top:6px">発行したコード: <b style="font-size:18px;letter-spacing:2px">${e(x.code)}</b></div><div class=s>アプリ以外の方法で、本人に伝えてください。本人が入力すると、この申請は自動で消えます。</div>`
+    :`<div class=s>本人確認シリアルコードを申請しました</div>`;
+}
+function vkBtns(x,i){
+  if(x.kind=='id')return `<button class=b onclick="vkOk([${i}])">承認</button><button class="b r" onclick="vkNo([${i}])">却下</button>`;
+  return (x.status=='issued'?'':`<button class=b onclick="vkIssue([${i}])">コードを発行</button>`)+`<button class="b r" onclick="vkNo([${i}])">取り消す</button>`;
+}
+const vkBar=()=>`<div class=card><label style="display:flex;gap:8px;align-items:center;margin:0"><input type=checkbox style="width:22px;height:22px;margin:0" onchange="document.querySelectorAll('.vkc').forEach(c=>c.checked=this.checked)">未対応を、すべて選ぶ</label>
+  <div class=row style=margin-top:8px><button class=b onclick="vkBulk('ok')">選んだ学生証を、まとめて承認</button><button class=b onclick="vkBulk('code')">選んだ申請に、まとめてコード発行</button><button class="b r" onclick="vkBulk('no')">選んだものを、まとめて却下</button></div>
+  <p class=s style=margin-bottom:0>学生証は、画像を見て確認してから、承認してください。承認・却下すると、画像は削除されます。</p></div>`;
+const vkSel=()=>[...document.querySelectorAll('.vkc:checked')].map(c=>+c.dataset.i);
+function vkBulk(m){const ix=vkSel();if(!ix.length)return alert('先に、チェックを入れてください');return ({ok:vkOk,code:vkIssue,no:vkNo})[m](ix)}
+// 承認: 本人確認済にして、画像を削除し、本人にお知らせを出す(学生証の提出だけが対象)
+async function vkOk(ix){
+  const l=ix.map(i=>_i[i]).filter(r=>r&&r.type=='verify'&&r.kind=='id');
+  if(!l.length)return alert('承認できるのは、学生証の提出です');
+  if(l.some(r=>!users.find(u=>u.id==r.pid)))return alert('ユーザーが見つからないものがあります');
+  if(!confirm(l.length+'件を、本人確認済にします。画像は削除します。よろしいですか?'))return;
+  for(let k=0;k<l.length;k+=100){
+    const b=db.batch();
+    l.slice(k,k+100).forEach(r=>{
+      b.update(db.doc('users/'+r.pid),{verified:true,verifiedVia:'id-admin',verifiedAt:Date.now()});
+      b.delete(db.doc('vreqs/'+r.id));
+      b.set(db.collection('notices').doc(),{subject:'本人確認が完了しました',genre:'メッセージ',body:'本人確認が完了しました。アプリを開き直すと、反映されます。',to:[r.pid],createdAt:Date.now()});
+    });
+    await b.commit();
+  }
+  news();
+}
+// 却下・取り消し: 申請(画像)を削除して、本人にお知らせを出す
+async function vkNo(ix){
+  const l=ix.map(i=>_i[i]).filter(r=>r&&r.type=='verify');
+  if(!l.length)return;
+  const ids=l.filter(r=>r.kind=='id');
+  let why='';
+  if(ids.length){why=prompt('却下する理由(本人に伝えます。空でもかまいません)','');if(why===null)return}
+  else if(!confirm(l.length+'件の申請を、取り消しますか?'))return;
+  for(let k=0;k<l.length;k+=100){
+    const b=db.batch();
+    l.slice(k,k+100).forEach(r=>{
+      b.delete(db.doc('vreqs/'+r.id));
+      if(r.kind=='id')b.set(db.collection('notices').doc(),{subject:'本人確認ができませんでした',genre:'メッセージ',body:'学生証の画像では、確認できませんでした。'+(why?'\n理由: '+why:'')+'\nもう一度、手続きをするか、管理者に連絡してください。',to:[r.pid],createdAt:Date.now()});
+    });
+    await b.commit();
+  }
+  news();
+}
+// コード発行: 申請ごとに、新しいシリアルコードを作る(まとめて発行すると、一覧が出る)
+async function vkIssue(ix){
+  const l=ix.map(i=>_i[i]).filter(r=>r&&r.type=='verify'&&r.kind=='serial'&&r.status=='pending');
+  if(!l.length)return alert('コードを発行できるのは、まだ発行していないシリアルの申請です');
+  const used=new Set(),rows=[];
+  for(const r of l){
+    let c;do{c=String(Math.floor(Math.random()*1e8)).padStart(8,'0')}while(used.has(c)||(await db.doc('serials/'+c).get()).exists);
+    used.add(c);rows.push({r,c});
+  }
+  for(let k=0;k<rows.length;k+=100){
+    const b=db.batch();
+    rows.slice(k,k+100).forEach(({r,c})=>{b.set(db.doc('serials/'+c),{usedBy:null,createdAt:Date.now(),forPid:r.pid});b.update(db.doc('vreqs/'+r.id),{status:'issued',code:c,issuedAt:Date.now()})});
+    await b.commit();
+  }
+  const txt=rows.map(({r,c})=>(r.name||'')+' ('+(r.sid||'')+')  '+c).join('\n');
+  const d=document.createElement('dialog');
+  d.innerHTML=`<h3>本人確認シリアルコード</h3><p class=s>次のコードを、それぞれの本人に、アプリ以外の方法で伝えてください。この画面を閉じても、「本人確認」の一覧で、コードを見られます。</p><pre style="white-space:pre-wrap;font-size:15px;background:#f1f5f9;padding:10px;border-radius:8px;max-width:80vw;overflow:auto">${e(txt)}</pre><p><button class=b id=vkcp>コピー</button> <button class="b g" onclick="this.closest('dialog').remove()">閉じる</button></p>`;
+  document.body.append(d);d.showModal();
+  d.querySelector('#vkcp').onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText(txt).then(()=>alert('コピーしました'))};
+  d.onclose=()=>news();
 }
 async function issue(i){
   const x=_i[i],sk=x.sid.toLowerCase(),u=users.find(z=>(z.sid||'').toLowerCase()==sk);
@@ -360,7 +444,7 @@ function reply(i){const x=_i[i];sub='send';news({replyTo:x.id,to:[x.uid],genre:'
 async function delN(id){if(confirm('削除しますか?')){await db.doc('notices/'+id).delete();news()}}
 async function done(id){await db.doc('inbox/'+id).update({handled:true,handledAt:Date.now()});news()}
 async function badge(){
-  try{const [ib,rq]=await Promise.all([col('inbox'),col('requests')]);const n=ib.filter(need).length+rq.filter(r=>r.status=='pending').length;
+  try{const [ib,rq,vq2]=await Promise.all([col('inbox'),col('requests'),col('vreqs')]);const n=ib.filter(need).length+rq.filter(r=>r.status=='pending').length+vq2.filter(r=>r.status=='pending'&&(users.find(u=>u.id==r.pid)||{}).verified===false).length;
     document.querySelectorAll('nav .rd').forEach(x=>x.remove());const b=document.querySelectorAll('nav button')[1];if(b&&n)b.insertAdjacentHTML('beforeend',`<i class=rd>${n}</i>`)}catch(x){}
 }
 async function delI(id,c='inbox'){if(confirm('削除しますか?')){await db.doc(c+'/'+id).delete();news()}}
@@ -511,13 +595,12 @@ async function ghStatus(){
 /* ---------- 設定 ---------- */
 async function set(){
   users=await col('users');const sr=await col('serials');
-  $('#m').innerHTML=`<h2 id=vqh>本人確認の申請</h2><div class=card id=vql><span class=s>読み込み中…</span></div>
-  <h2>登録ユーザー</h2><input id=q placeholder="名前・学籍番号で検索" oninput=ul()><select id=vf onchange=ul() style="margin:6px 0"><option value="">本人確認: すべて</option><option value=y>本人確認済のみ</option><option value=n>未確認のみ</option></select><div id=ul></div>
+  $('#m').innerHTML=`<h2>登録ユーザー</h2><input id=q placeholder="名前・学籍番号で検索" oninput=ul()><select id=vf onchange=ul() style="margin:6px 0"><option value="">本人確認: すべて</option><option value=y>本人確認済のみ</option><option value=n>未確認のみ</option></select><div id=ul></div>
   <h2>シリアルコード</h2><button class=b onclick=gen()>新しいコードを発行</button><div class=card>${sr.sort((a,b)=>b.createdAt-a.createdAt).map(s=>{const u=users.find(x=>x.id==s.usedBy);return `<div class=s>${s.id} / ${s.usedBy?'使用済み: '+e(u?u.last+' '+u.first:'(退会済)'):'未使用'}</div>`}).join('')||'<span class=s>まだありません</span>'}</div>
   <h2>利用規約・プライバシーポリシー</h2><div class=card><button class="b g" onclick="showLegal('利用規約',TERMS)">利用規約を見る</button><button class="b g" onclick="showLegal('プライバシーポリシー',PRIV)">プライバシーポリシーを見る</button><button class=b onclick=editLegal()>2つを編集する</button></div>
   <h2>スマホへの通知</h2><div class=card id=pushcard><p class=s>読み込み中…</p></div>
   <h2>アプリ情報</h2>${verHtml()}`;
-  ul();pushCard();vq();
+  ul();pushCard();
 }
 async function editLegal(){
   const o=await ask('利用規約・プライバシーポリシーを編集',[{l:'利用規約',n:'t',t:'area',r:12,v:TERMS},{l:'プライバシーポリシー',n:'p',t:'area',r:12,v:PRIV}]);if(!o)return;
@@ -543,53 +626,6 @@ async function ud(id){
   <h3>送信したメッセージ</h3>${ib.map(x=>`<div class=card><span class=s>${fmt(x.at)} / ${e(x.category||TN[x.type])}</span>${x.subject?`<div><b>${e(x.subject)}</b></div>`:''}<div style=white-space:pre-wrap>${e(x.body||x.note||'')}</div></div>`).join('')||'<p class=s>なし</p>'}`;
 }
 async function edU(id){const u=users.find(x=>x.id==id),o=await ask('名前を変更',[{l:'姓',n:'l',v:u.last},{l:'名',n:'f',v:u.first}]);if(!o)return;await db.doc('users/'+id).update({last:o.l,first:o.f});set()}
-/* ---------- 本人確認の申請(学生証の提出・シリアル申請・名前の変更) ---------- */
-let VQ=[];
-const vqImg=r=>r.img?`<img src="${e(r.img)}" style="width:100%;max-width:420px;display:block;margin:8px 0;border:1px solid #cbd5e1;border-radius:8px;background:#fff">`:'';
-async function vq(){
-  const box=$('#vql');if(!box)return;
-  let l=[];try{l=await col('vreqs')}catch(x){box.innerHTML='<span class=s>読み込めませんでした</span>';return}
-  // 本人確認が済んだ人の古い申請(学生証・シリアル)や、削除されたユーザーの申請は、画像ごと自動で消す
-  const old=l.filter(r=>{const u=users.find(x=>x.id==r.pid);return !u||(r.kind!='name'&&u.verified!==false)});
-  if(old.length){try{const b=db.batch();old.forEach(r=>b.delete(db.doc('vreqs/'+r.id)));await b.commit()}catch(x){}}
-  VQ=l.filter(r=>!old.includes(r)).sort((x,y)=>x.at-y.at);
-  const h=$('#vqh');if(h)h.textContent='本人確認の申請 ('+VQ.length+')';
-  box.innerHTML=VQ.map((r,i)=>{
-    const u=users.find(x=>x.id==r.pid)||{},head=`<b>${e(r.name||'')}</b> (${e(r.sid||'')}) <span class=s>${fmt(r.at)}</span>`;
-    if(r.kind=='id')return `<div style="border-bottom:1px solid #e2e8f0;padding:10px 0"><span class=tag>学生証の提出</span>${head}
-      ${r.ocr?`<div class=s>文字認識の結果: 学籍番号 ${e(r.ocr.sid||'-')} / 氏名 ${e(r.ocr.name||'-')} / 発行日 ${e(r.ocr.issued||'-')}</div>`:'<div class=s>文字認識は、していません</div>'}
-      <div class=s>登録: ${e(u.last+' '+u.first)} / ${e(u.sid)}</div>${vqImg(r)}
-      <button class=b onclick="vqOk(${i})">承認して、本人確認済にする</button><button class="b r" onclick="vqNo(${i})">却下</button></div>`;
-    if(r.kind=='name')return `<div style="border-bottom:1px solid #e2e8f0;padding:10px 0"><span class=tag style=background:#7c3aed>名前の変更</span>${head}
-      <div>${e(u.last+' '+u.first)} → <b>${e(r.newLast+' '+r.newFirst)}</b></div>${vqImg(r)}
-      <button class=b onclick="vqOk(${i})">承認して、名前を変更する(本人確認済にもなります)</button><button class="b r" onclick="vqNo(${i})">却下</button></div>`;
-    return `<div style="border-bottom:1px solid #e2e8f0;padding:10px 0"><span class=tag style=background:#0d9488>シリアルの申請</span>${head}
-      ${r.status=='issued'?`<div>発行したコード: <b style="font-size:18px;letter-spacing:2px">${e(r.code)}</b></div><div class=s>アプリ以外の方法で、本人に伝えてください。本人が入力すると、この申請は自動で消えます。</div>`:`<button class=b onclick="vqIssue(${i})">コードを発行する</button>`}
-      <button class="b r" onclick="vqNo(${i})">取り消す</button></div>`;
-  }).join('')||'<span class=s>申請はありません</span>';
-}
-async function vqOk(i){
-  const r=VQ[i],u=users.find(x=>x.id==r.pid);if(!u)return alert('ユーザーが見つかりません');
-  if(!confirm(r.kind=='name'?'名前を「'+r.newLast+' '+r.newFirst+'」に変更して、本人確認済にします。画像は削除します。よろしいですか?':'本人確認済にします。画像は削除します。よろしいですか?'))return;
-  const up={verified:true,verifiedVia:'id-admin',verifiedAt:Date.now()};
-  if(r.kind=='name'){up.last=r.newLast;up.first=r.newFirst}
-  const b=db.batch();b.update(db.doc('users/'+r.pid),up);b.delete(db.doc('vreqs/'+r.id));
-  b.set(db.collection('notices').doc(),{subject:r.kind=='name'?'名前の変更が完了しました':'本人確認が完了しました',genre:'メッセージ',body:r.kind=='name'?'名前を「'+r.newLast+' '+r.newFirst+'」に変更しました。同期ボタンを押すと、反映されます。':'本人確認が完了しました。同期ボタンを押すと、反映されます。',to:[r.pid],createdAt:Date.now()});
-  await b.commit();users=await col('users');set();
-}
-async function vqNo(i){
-  const r=VQ[i];
-  if(r.kind=='serial'){if(!confirm('この申請を取り消しますか?'))return;await db.doc('vreqs/'+r.id).delete();return set()}
-  const why=prompt('却下する理由(本人に伝えます。空でもかまいません)','');if(why===null)return;
-  const b=db.batch();b.delete(db.doc('vreqs/'+r.id));
-  b.set(db.collection('notices').doc(),{subject:r.kind=='name'?'名前の変更ができませんでした':'本人確認ができませんでした',genre:'メッセージ',body:'学生証の画像では、確認できませんでした。'+(why?'\n理由: '+why:'')+'\nもう一度、手続きをするか、管理者に連絡してください。',to:[r.pid],createdAt:Date.now()});
-  await b.commit();set();
-}
-async function vqIssue(i){
-  const r=VQ[i];let c;do{c=String(Math.floor(Math.random()*1e8)).padStart(8,'0')}while((await db.doc('serials/'+c).get()).exists);
-  const b=db.batch();b.set(db.doc('serials/'+c),{usedBy:null,createdAt:Date.now(),forPid:r.pid});b.update(db.doc('vreqs/'+r.id),{status:'issued',code:c,issuedAt:Date.now()});
-  await b.commit();alert('発行しました: '+c+'\n本人に、アプリ以外の方法で伝えてください。');set();
-}
 async function setVer(id,v){await db.doc('users/'+id).update({verified:v,verifiedVia:v?'admin':null,verifiedAt:v?Date.now():null});users=await col('users');ud(id)}
 async function setWeb(id,v){await db.doc('users/'+id).update({webOk:v});users=await col('users');ud(id)}
 async function ban(id,v){await db.doc('users/'+id).update({banned:v});set()}
