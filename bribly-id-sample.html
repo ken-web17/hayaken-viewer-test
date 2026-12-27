@@ -19,12 +19,13 @@ button{padding:12px 18px;border:0;border-radius:10px;background:#1d4ed8;color:#f
 </main>
 
 <!-- ① Bribly ID の部品を読み込む(この1行だけ) -->
-<script src="https://ken-web17.github.io/hayaken-viewer/bribly-auth.js"></script>
+<script src="bribly-auth.js"></script>
 <script>
 // ② 開始する。appId は、このアプリの名前(半角の小文字・数字・ハイフン)
 Bribly.start({
   appId: 'sample',
   name: 'サンプルアプリ',
+  idUrl: 'https://bribly-id-test.vercel.app/',   // Bribly ID のアドレス
   // requireVerified: true,                      // ← 本人確認がまだの人を、入れなくする場合は、この行の // を消す
   onLogin: async user => {                       // ③ ログインできたとき
     document.getElementById('hello').textContent = user.name + ' さん、こんにちは';

@@ -17,7 +17,7 @@
     s.onerror = () => ng(new Error('読み込めません: ' + src)); document.head.append(s);
   });
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const B = { version: 1, user: null, appId: null, db: null, auth: null, _opt: {} };
+  const B = { version: 2, user: null, appId: null, db: null, auth: null, _opt: {} };
   (typeof window !== 'undefined' ? window : globalThis).Bribly = B;
 
   /* ---------- Firebase の準備(Briblyと同じ設定を読み込む) ---------- */
@@ -88,6 +88,7 @@
     B.appId = opt.appId; B._opt = opt;
     await ensureFirebase();
     B.auth = firebase.auth(); B.db = firebase.firestore();
+    await receive();
     const first = new Promise(r => { settle = r; });
     B.auth.onAuthStateChanged(handleAuth);
     return first;
@@ -110,64 +111,38 @@
   B.pub = async n => { need(); const s = await B.db.doc('apps/' + B.appId + '/pub/' + nm(n)).get(); return s.exists ? s.data() : null; };
 
   /* ---------- 画面(ログインの窓と、名前・ログアウトの表示) ---------- */
+  /* ---------- 画面(Bribly ID のページへ移動してログインする) ---------- */
   let box = null;
-  function showLogin(msg) {
-    if (B._opt.ui === false || typeof document === 'undefined') return;
-    if (!document.body) { document.addEventListener('DOMContentLoaded', () => showLogin(msg)); return; }
-    if (!box) {
-      box = document.createElement('div'); box.id = 'bribly-login';
-      box.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:linear-gradient(150deg,#1e3a8a,#2563eb 55%,#38bdf8);display:flex;align-items:center;justify-content:center;padding:20px;font-family:system-ui,"Hiragino Sans","Yu Gothic",sans-serif;overflow:auto';
-      const inp = 'width:100%;box-sizing:border-box;padding:12px;margin:5px 0 14px;border:2px solid #e2e8f0;border-radius:10px;font-size:16px';
-      box.innerHTML = '<form id="bribly-form" style="background:#fff;border-radius:18px;padding:26px 22px;width:100%;max-width:380px;box-shadow:0 24px 60px #0005;color:#0f172a">'
-        + '<div style="display:flex;align-items:center;gap:10px;font-size:26px;font-weight:800;color:#1e3a8a"><svg width="40" height="40" viewBox="0 0 40 40"><rect width="40" height="40" rx="10" fill="#1d4ed8"/><path d="M8 12c4-2 8-2 12 1v16c-4-3-8-3-12-1zM32 12c-4-2-8-2-12 1v16c4-3 8-3 12-1z" fill="#fff"/></svg>Bribly ID</div>'
-        + '<p style="margin:6px 0 16px;color:#64748b;font-size:13px">' + (B._opt.name ? esc(B._opt.name) + ' を使うには、' : '') + 'Bribly IDでログインしてください</p>'
-        + '<label style="font-size:13px;font-weight:700;color:#334155">ログインID(学籍番号)</label><input id="bribly-id" autocomplete="username" style="' + inp + '">'
-        + '<label style="font-size:13px;font-weight:700;color:#334155">パスワード</label><input id="bribly-pw" type="password" autocomplete="current-password" style="' + inp + '">'
-        + '<p id="bribly-err" style="color:#dc2626;font-size:13px;min-height:18px;margin:0 0 6px"></p>'
-        + '<button id="bribly-go" type="submit" style="width:100%;padding:14px;border:0;border-radius:10px;background:#1d4ed8;color:#fff;font-size:16px;font-weight:700">ログイン</button>'
-        + '<p style="font-size:12px;color:#64748b;line-height:1.6;margin:14px 0 0">新規登録・パスワードの再設定は、<a href="' + esc(BASE) + '" target="_blank" rel="noopener" style="color:#1d4ed8">Bribly</a>のアプリでします。</p></form>';
-      document.body.append(box);
-      box.querySelector('#bribly-form').addEventListener('submit', async ev => {
-        ev.preventDefault(); const bt = box.querySelector('#bribly-go'), er = box.querySelector('#bribly-err');
-        bt.disabled = true; er.textContent = '';
-        try { await B.login(box.querySelector('#bribly-id').value, box.querySelector('#bribly-pw').value); box.querySelector('#bribly-pw').value = ''; }
-        catch (e) { er.textContent = e.message; }
-        bt.disabled = false;
-      });
-    }
+  const idUrl = () => B._opt.idUrl;
+  function go() {
+    const st = Math.random().toString(36).slice(2) + Date.now().toString(36);
+    sessionStorage.setItem('bribly_state', st);
+    location.href = idUrl() + '?' + new URLSearchParams({ back: location.href.split('#')[0], state: st });
+  }
+  function screen(text, label, act) {
+    if (B._opt.ui === false) return;
+    if (!document.body) { document.addEventListener('DOMContentLoaded', () => screen(text, label, act)); return; }
+    if (!box) { box = document.createElement('div'); box.id = 'bribly-login'; document.body.append(box); }
+    box.innerHTML = '<style>#bribly-login{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;padding:24px;text-align:center;background:#fff;color:#000;font-family:"Noto Sans JP","Hiragino Sans","Yu Gothic",sans-serif}#bribly-login button{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;max-width:340px;height:52px;border-radius:999px;border:1px solid #2a2a2a;background:#000;color:#fff;font:500 17px "Noto Sans JP",sans-serif}@media(prefers-color-scheme:dark){#bribly-login{background:#000;color:#fff}}</style>'
+      + '<p></p><button type="button"><svg width="28" height="28" viewBox="6 6 28 28"><path d="M8 12c4-2 8-2 12 1v16c-4-3-8-3-12-1zM32 12c-4-2-8-2-12 1v16c4-3 8-3 12-1z" fill="#fff"/></svg><span></span></button>';
+    box.querySelector('p').textContent = text;
+    box.querySelector('span').textContent = label;
+    box.querySelector('button').onclick = act;
     box.style.display = 'flex';
-    const er = box.querySelector('#bribly-err'); if (er) er.textContent = msg || '';
   }
+  const showLogin = msg => screen(msg || (B._opt.name ? B._opt.name + ' を使うには、ログインしてください' : 'ログインしてください'), 'Bribly IDでログイン', go);
+  const showNeedVerify = () => screen('本人確認が済んだ人だけが使えます。Bribly IDで確認して、戻ったらページを開き直してください。', 'Bribly IDを管理', () => { location.href = idUrl(); });
   function hideLogin() { if (box) box.style.display = 'none'; }
-
-  // 本人確認がまだの人に見せる画面(requireVerified:true のとき)
-  let vbox = null;
-  function showNeedVerify(p) {
-    if (B._opt.ui === false || typeof document === 'undefined') return;
-    if (!document.body) { document.addEventListener('DOMContentLoaded', () => showNeedVerify(p)); return; }
-    if (!vbox) {
-      vbox = document.createElement('div'); vbox.id = 'bribly-verify';
-      vbox.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:linear-gradient(150deg,#1e3a8a,#2563eb 55%,#38bdf8);display:flex;align-items:center;justify-content:center;padding:20px;font-family:system-ui,"Hiragino Sans","Yu Gothic",sans-serif;overflow:auto';
-      const bt = 'display:block;width:100%;box-sizing:border-box;padding:14px;margin:10px 0 0;border:0;border-radius:10px;font-size:16px;font-weight:700;text-align:center;text-decoration:none;cursor:pointer;';
-      vbox.innerHTML = '<div style="background:#fff;border-radius:18px;padding:26px 22px;width:100%;max-width:380px;box-shadow:0 24px 60px #0005;color:#0f172a">'
-        + '<div style="font-size:22px;font-weight:800;color:#1e3a8a">本人確認が必要です</div>'
-        + '<p style="margin:10px 0 4px;font-size:14px;line-height:1.7">' + (B._opt.name ? esc(B._opt.name) + ' は、' : 'このアプリは、') + '本人確認が済んだ人だけが使えます。</p>'
-        + '<p style="margin:0;font-size:13px;color:#64748b;line-height:1.7">Bribly を開いて、マイページから本人確認を済ませてください。済んだら、下の「確認が済んだ」を押します。</p>'
-        + '<a id="bribly-vopen" target="_blank" rel="noopener" style="' + bt + 'background:#1d4ed8;color:#fff">Bribly を開く</a>'
-        + '<button id="bribly-vre" type="button" style="' + bt + 'background:#e2e8f0;color:#0f172a">確認が済んだ</button>'
-        + '<p id="bribly-vmsg" style="color:#dc2626;font-size:13px;min-height:18px;margin:10px 0 0"></p>'
-        + '<button id="bribly-vout" type="button" style="' + bt + 'background:none;color:#64748b;font-size:14px;padding:6px">ログアウト</button></div>';
-      document.body.append(vbox);
-      vbox.querySelector('#bribly-vre').onclick = async () => {
-        const m = vbox.querySelector('#bribly-vmsg'); m.textContent = '';
-        try { const u = await B.reload(); if (!u) m.textContent = 'まだ、本人確認が済んでいません'; } catch (e) { m.textContent = e.message; }
-      };
-      vbox.querySelector('#bribly-vout').onclick = () => B.signOut();
-    }
-    vbox.querySelector('#bribly-vopen').href = BASE;
-    vbox.style.display = 'flex';
+  const hideNeedVerify = () => {};
+  // IDのページから戻ってきたときの受け取り(自分が始めたログインだけ受け付ける)
+  async function receive() {
+    const h = new URLSearchParams(location.hash.slice(1)), t = h.get('bribly_token');
+    if (!t) return;
+    history.replaceState(null, '', location.pathname + location.search);
+    if (h.get('state') !== sessionStorage.getItem('bribly_state')) { B._msg = 'もう一度ログインしてください'; return; }
+    sessionStorage.removeItem('bribly_state');
+    try { await B.auth.signInWithCustomToken(t); } catch (e) { B._msg = 'ログインできませんでした'; }
   }
-  function hideNeedVerify() { if (vbox) vbox.style.display = 'none'; }
 
   // 「〇〇さん ログアウト」を、指定した場所に表示する
   B.badge = function (el) {
