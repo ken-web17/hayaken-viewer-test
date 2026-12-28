@@ -167,10 +167,10 @@ html.deadbot .fab{bottom:14px}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="firebase-config.js"></script>
-<script src="common.js?v=3.15.0"></script>
-<script src="legal.js?v=3.15.0"></script>
-<script src="verify-config.js?v=3.15.0"></script>
-<script src="verify.js?v=3.15.0"></script>
+<script src="common.js?v=3.14.0"></script>
+<script src="legal.js?v=3.14.0"></script>
+<script src="verify-config.js?v=3.14.0"></script>
+<script src="verify.js?v=3.14.0"></script>
 <script>
 function fixReload(){Promise.resolve(typeof auth!='undefined'&&auth.signOut()).finally(()=>location.reload())}
 window.onerror=m=>{document.body.insertAdjacentHTML('afterbegin','<div style="color:#dc2626;padding:14px;white-space:pre-wrap;font:14px sans-serif">エラー: '+String(m)+'\n\nCtrl+Shift+R で再読み込みしても直らないときは、このメッセージを開発者に伝えてください。\n<button onclick="fixReload()" style="margin-top:8px;padding:8px 14px">ログアウトして再読み込み</button></div>')};
@@ -189,30 +189,7 @@ const err=(m,ok)=>{const x=$('#er');if(x){x.textContent=m;x.style.color=ok?'#166
 loadLegal();
 
 /* ---------- ログイン・新規登録 ---------- */
-// Bribly ID のアドレス。本番(github.io)は空 = 今までどおりのログイン
-const IDURL=location.hostname.endsWith('github.io')?'':'https://bribly-id-test.vercel.app/';
-function idGo(){const st=rnd()+rnd();sessionStorage.setItem('bribly_state',st);location.href=IDURL+'?'+new URLSearchParams({back:location.origin+location.pathname,state:st})}
-async function idReceive(){
-  const h=new URLSearchParams(location.hash.slice(1)),t=h.get('bribly_token');if(!t)return;
-  history.replaceState(null,'',location.pathname+location.search);
-  if(h.get('state')!==sessionStorage.getItem('bribly_state'))return;
-  sessionStorage.removeItem('bribly_state');try{await auth.signInWithCustomToken(t)}catch(x){}
-}
-// Bribly ID でログアウトしたら、このサービスもログアウトする
-let idStop=null;
-async function idWatch(u,pid,out){
-  if(idStop)idStop();
-  const at=Date.parse((await u.getIdTokenResult()).authTime);
-  idStop=db.doc('apps/_id/u/'+pid+'/d/session').onSnapshot(s=>{const l=s.exists&&s.data().logoutAt;if(l&&l.toMillis&&l.toMillis()>at){idStop();out()}},()=>{});
-}
-if(IDURL){const s=document.createElement('script');s.src=IDURL+'button.js';document.head.append(s)}
-function agreeView(){show(`<div class=auth><div class=box><h1 class=lg>ご利用の前に</h1><p class=sub>Bribly の規約とポリシーを確認してください</p>
-<button class="b g big" onclick="showLegal('利用規約',TERMS)">利用規約を読む</button><button class="b g big" onclick="showLegal('プライバシーポリシー',PRIV)">プライバシーポリシーを読む</button>
-<p id=er class=err></p><button class="b big" onclick=agree()>同意して始める</button><button class="b g big" onclick=doLogout()>やめる</button></div></div>`)}
-async function agree(){try{await db.doc('apps/bribly/u/'+PID+'/d/consent').set({at:Date.now(),ver:APP_VERSION});render()}catch(x){err('保存できませんでした')}}
-function loginView(m=''){if(GATE()&&!(WEBLOGIN||webDev()))return gateScreen();
-if(IDURL)return show(`<div class=auth><div class=box>${brandHtml('#1d4ed8')}<p class=kana>ぶりぶりー</p><p class=err>${e(m)}</p><bribly-button onclick=idGo()>Bribly IDでログイン</bribly-button></div></div>`);
-const web=GATE();if(web&&!m){m=GATEMSG;GATEMSG=''}show(`<div class=auth><div class=box>${brandHtml('#1d4ed8')}<p class=kana>ぶりぶりー</p><p class=sub>${web?'Web版でログイン(管理者が許可した人だけ)':'ログインしてください'}</p>
+function loginView(m=''){if(GATE()&&!(WEBLOGIN||webDev()))return gateScreen();const web=GATE();if(web&&!m){m=GATEMSG;GATEMSG=''}show(`<div class=auth><div class=box>${brandHtml('#1d4ed8')}<p class=kana>ぶりぶりー</p><p class=sub>${web?'Web版でログイン(管理者が許可した人だけ)':'ログインしてください'}</p>
 <label>ログインID(学籍番号)</label><input id=li autocomplete=username>
 <label>パスワード</label><input id=lp type=password autocomplete=current-password onkeydown="if(event.key=='Enter')doLogin()">
 <p id=er class=err>${e(m)}</p><button class="b big" onclick=doLogin()>ログイン</button>
@@ -312,7 +289,7 @@ async function doReg(){
   }catch(x){await c.user.delete();busy=false;bt.disabled=false;return err(sc?'シリアルコードが無効か、すでに使われています':'登録できませんでした。もう一度お試しください')}
   busy=false;FIRST=true;await boot(c.user);if(!needFirstRun())showTutorial();
 }
-idReceive().then(()=>auth.onAuthStateChanged(u=>{if(busy)return;u?boot(u):loginView()}));
+auth.onAuthStateChanged(u=>{if(busy)return;u?boot(u):loginView()});
 async function boot(u){
   let pid=u.uid;HM=false;
   try{const m=await db.doc('authmap/'+u.uid).get();if(m.exists){pid=m.data().pid;HM=true}}catch(x){}
@@ -321,9 +298,7 @@ async function boot(u){
   WEBOK=!!s.data().webOk;
   if(GATE()&&!FIRST){GATEMSG='このアカウントは、Web版では使えません。ホーム画面に追加したアプリから使ってください。';await auth.signOut();return}
   if(isIOS()&&!isStandalone()&&WEBOK){try{localStorage.setItem('bribly_webdev','1')}catch(x){}}
-  U=u;PID=pid;P=s.data();tab='shelf';path=[];cur=null;SQ.q='';SQ.g='';SQ.s='';SEEN=undefined;
-  if(IDURL){idWatch(u,pid,doLogout);const c=await db.doc('apps/bribly/u/'+pid+'/d/consent').get().catch(()=>null);if(!c||!c.exists)return agreeView()}
-  render();
+  U=u;PID=pid;P=s.data();tab='shelf';path=[];cur=null;SQ.q='';SQ.g='';SQ.s='';SEEN=undefined;render();
 }
 // 下のタブを押したとき: ほかのタブから来たなら、そのタブのトップを表示。同じタブをもう一度押したら、トップに戻す
 function goTab(t){
@@ -981,11 +956,10 @@ async function news(){
 function nd(i){toTop();const n=_n[i];$('#m').innerHTML=`<button class="b g" onclick=news()>戻る</button><h2>${e(n.subject)}</h2><span class=chip style="background:${G[n.genre]||'#666'}">${e(n.genre)}</span><span class=s>${fmt(n.createdAt)}</span><div class="card rt" style="white-space:pre-wrap">${noticeHtml(n)}</div>`}
 
 /* ---------- マイページ ---------- */
-if(IDURL){window.vfOpen=window.vfNameStart=()=>{location.href=IDURL}}
 function me(){
   $('#m').innerHTML=`<h2>マイページ</h2>
-  <div class=card><dl><dt>名前</dt><dd>${e(P.last+' '+P.first)}</dd><dt>ログインID</dt><dd>${e(P.sid)}</dd><dt>シリアルコード</dt><dd>${e(P.serial||'なし')}</dd><dt>本人確認</dt><dd>${P.verified===false?'まだ':'済み'}</dd><dt>パスワード</dt><dd>********</dd></dl><div style="margin-top:12px">${P.verified===false?'<button class="b" onclick="vfOpen()">本人確認をする</button>':''}${IDURL?'<bribly-button onclick="location.href=IDURL">Bribly IDを管理</bribly-button>':'<button class="b g" onclick="vfNameStart()">名前・学籍番号を変更する</button>'}</div></div>
-  <details ${IDURL?'hidden':''}><summary>パスワードを変更する</summary><input id=op type=password placeholder=現在のパスワード><input id=n1 type=password placeholder=新しいパスワード><input id=n2 type=password placeholder=新しいパスワード(確認)>
+  <div class=card><dl><dt>名前</dt><dd>${e(P.last+' '+P.first)}</dd><dt>ログインID</dt><dd>${e(P.sid)}</dd><dt>シリアルコード</dt><dd>${e(P.serial||'なし')}</dd><dt>本人確認</dt><dd>${P.verified===false?'まだ':'済み'}</dd><dt>パスワード</dt><dd>********</dd></dl><div style="margin-top:12px">${P.verified===false?'<button class="b" onclick="vfOpen()">本人確認をする</button>':''}<button class="b g" onclick="vfNameStart()">名前・学籍番号を変更する</button></div></div>
+  <details><summary>パスワードを変更する</summary><input id=op type=password placeholder=現在のパスワード><input id=n1 type=password placeholder=新しいパスワード><input id=n2 type=password placeholder=新しいパスワード(確認)>
    <p class=s>${PWMSG}</p><button class="b big" onclick=chgPw()>変更する</button></details>
   <details ontoggle="if(this.open)npRender('#npbox')"><summary>通知の設定</summary><div id=npbox><p class=s>読み込み中…</p></div></details>
   <details><summary>管理者に連絡・相談する</summary>
