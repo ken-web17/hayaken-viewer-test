@@ -167,10 +167,10 @@ html.deadbot .fab{bottom:14px}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="firebase-config.js"></script>
-<script src="common.js?v=3.13.0"></script>
-<script src="legal.js?v=3.13.0"></script>
-<script src="verify-config.js?v=3.13.0"></script>
-<script src="verify.js?v=3.13.0"></script>
+<script src="common.js?v=3.15.0"></script>
+<script src="legal.js?v=3.15.0"></script>
+<script src="verify-config.js?v=3.15.0"></script>
+<script src="verify.js?v=3.15.0"></script>
 <script>
 function fixReload(){Promise.resolve(typeof auth!='undefined'&&auth.signOut()).finally(()=>location.reload())}
 window.onerror=m=>{document.body.insertAdjacentHTML('afterbegin','<div style="color:#dc2626;padding:14px;white-space:pre-wrap;font:14px sans-serif">エラー: '+String(m)+'\n\nCtrl+Shift+R で再読み込みしても直らないときは、このメッセージを開発者に伝えてください。\n<button onclick="fixReload()" style="margin-top:8px;padding:8px 14px">ログアウトして再読み込み</button></div>')};
@@ -350,7 +350,7 @@ async function showImportant(){
   const l=(await db.collection('notices').get()).docs.map(d=>({id:d.id,...d.data()})).filter(n=>n.genre=='重要なお知らせ'&&forMe(n)&&!isHid(n.id)).sort((a,b)=>b.createdAt-a.createdAt);
   if(!l.length||$('#imp'))return;
   const d=document.createElement('dialog');d.id='imp';
-  d.innerHTML=`<h3 style="color:#dc2626;margin-top:0">重要なお知らせ</h3><div style="max-height:60vh;overflow:auto">${l.map(n=>`<div class=card><b>${e(n.subject)}</b><div class=s>${fmt(n.createdAt)}</div><div style="white-space:pre-wrap;margin:8px 0">${e(n.body)}</div><label><input type=checkbox class=hd value="${n.id}">今後表示しない</label></div>`).join('')}</div><button class="b big" onclick="$('#imp').close()">閉じる</button>`;
+  d.innerHTML=`<h3 style="color:#dc2626;margin-top:0">重要なお知らせ</h3><div style="max-height:60vh;overflow:auto">${l.map(n=>`<div class=card><b>${e(n.subject)}</b><div class=s>${fmt(n.createdAt)}</div><div class=rt style="white-space:pre-wrap;margin:8px 0">${noticeHtml(n)}</div><label><input type=checkbox class=hd value="${n.id}">今後表示しない</label></div>`).join('')}</div><button class="b big" onclick="$('#imp').close()">閉じる</button>`;
   d.onclose=()=>{d.querySelectorAll('.hd:checked').forEach(c=>{try{localStorage.setItem(hidKey(c.value),'1')}catch(x){}});d.remove()};
   document.body.append(d);d.showModal();
 }
@@ -978,7 +978,7 @@ async function news(){
   document.querySelectorAll('nav .nd').forEach(x=>x.remove());
   $('#m').innerHTML='<h2>お知らせ</h2>'+(l.map((n,i)=>`<div class=it onclick=nd(${i}) style="display:block">${n.createdAt>was?'<i class=nd2></i>':''}<span class=chip style="background:${G[n.genre]||'#666'}">${e(n.genre)}</span><b>${e(n.subject)}</b><div class=s>${fmt(n.createdAt)}</div></div>`).join('')||'<p class=s>お知らせはありません</p>');
 }
-function nd(i){toTop();const n=_n[i];$('#m').innerHTML=`<button class="b g" onclick=news()>戻る</button><h2>${e(n.subject)}</h2><span class=chip style="background:${G[n.genre]||'#666'}">${e(n.genre)}</span><span class=s>${fmt(n.createdAt)}</span><div class=card style="white-space:pre-wrap">${e(n.body)}</div>`}
+function nd(i){toTop();const n=_n[i];$('#m').innerHTML=`<button class="b g" onclick=news()>戻る</button><h2>${e(n.subject)}</h2><span class=chip style="background:${G[n.genre]||'#666'}">${e(n.genre)}</span><span class=s>${fmt(n.createdAt)}</span><div class="card rt" style="white-space:pre-wrap">${noticeHtml(n)}</div>`}
 
 /* ---------- マイページ ---------- */
 if(IDURL){window.vfOpen=window.vfNameStart=()=>{location.href=IDURL}}

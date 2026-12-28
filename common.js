@@ -1,5 +1,5 @@
 // 共通部品。★バージョンはここだけ書き換えればOK(Claudeが更新のたびに変更します)
-const APP_VERSION='3.13.0',APP_DATE='2026-12-28';
+const APP_VERSION='3.15.0',APP_DATE='2026-12-28';
 const $=s=>document.querySelector(s),$v=s=>$(s).value;
 const e=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=t=>new Date(t).toLocaleString('ja-JP');
@@ -92,3 +92,24 @@ async function renderPdf(id,box,wm){
     const w=document.createElement('div');w.className='pg';w.append(c);box.append(w);
   }
 }
+
+/* ---------- お知らせの装飾(太字・下線・斜体・取り消し線・色・画像)。許可したもの以外は捨てる ---------- */
+function cleanRich(h){
+  const src=new DOMParser().parseFromString(String(h||''),'text/html').body,out=document.createElement('div');
+  const T={B:'b',STRONG:'b',I:'i',EM:'i',U:'u',S:'s',STRIKE:'s',DEL:'s',BR:'br',DIV:'div',P:'div',SPAN:'span',FONT:'span',IMG:'img'};
+  (function walk(a,b){for(const n of a.childNodes){
+    if(n.nodeType==3){b.append(n.textContent);continue}
+    if(n.nodeType!=1||/^(SCRIPT|STYLE|IFRAME|OBJECT|TEMPLATE)$/i.test(n.tagName))continue;
+    const t=T[n.tagName];if(!t){walk(n,b);continue}
+    if(t=='img'){const s=n.getAttribute('src')||'';if(/^data:image\/(jpeg|png);base64,[A-Za-z0-9+\/=]+$/.test(s)){const i=document.createElement('img');i.setAttribute('src',s);i.setAttribute('draggable','false');b.append(i)}continue}
+    const x=document.createElement(t),st=n.style,c=st.color||n.getAttribute('color')||'';
+    if(c&&!/^(#111111|rgb\(17, 17, 17\))$/i.test(c)&&/^(#[0-9a-f]{3,8}|rgb\([\d, ]+\)|[a-z]+)$/i.test(c))x.style.color=c;
+    if(/^(bold|[6-9]00)$/.test(st.fontWeight))x.style.fontWeight='bold';
+    if(st.fontStyle=='italic')x.style.fontStyle='italic';
+    const d=st.textDecorationLine||st.textDecoration;if(/underline|line-through/.test(d))x.style.textDecoration=d;
+    walk(n,x);b.append(x);
+  }})(src,out);
+  return out.innerHTML;
+}
+const noticeHtml=n=>n.html?cleanRich(n.html):e(n.body);
+document.head.insertAdjacentHTML('beforeend','<style>.rt img{display:block;max-width:100%;height:auto;margin:8px 0;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none;pointer-events:none}#bd.rt{min-height:140px;border:1px solid #9995;border-radius:8px;padding:10px;white-space:pre-wrap;overflow-wrap:anywhere}.rtbar{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.rtbar button{min-width:38px;height:36px;border:1px solid #9995;border-radius:8px;background:none;color:inherit;font-size:15px}</style>');
