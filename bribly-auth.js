@@ -17,7 +17,7 @@
     s.onerror = () => ng(new Error('読み込めません: ' + src)); document.head.append(s);
   });
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const B = { version: 2, user: null, appId: null, db: null, auth: null, _opt: {} };
+  const B = { version: 3, user: null, appId: null, db: null, auth: null, _opt: {} };
   (typeof window !== 'undefined' ? window : globalThis).Bribly = B;
 
   /* ---------- Firebase の準備(Briblyと同じ設定を読み込む) ---------- */
@@ -131,8 +131,14 @@ async function idWatch(u,pid,out){
     if (!document.body) { document.addEventListener('DOMContentLoaded', () => screen(text, label, act)); return; }
     if (!box) { box = document.createElement('div'); box.id = 'bribly-login'; document.body.append(box); }
     if (!customElements.get('bribly-button') && !document.getElementById('bribly-btnjs')) { const s = document.createElement('script'); s.id = 'bribly-btnjs'; s.src = idUrl() + 'button.js'; document.head.append(s); }
-    box.innerHTML = '<style>#bribly-login{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;background:#fff;color:#000;font-family:"Noto Sans JP","Hiragino Sans","Yu Gothic",sans-serif}@media(prefers-color-scheme:dark){#bribly-login{background:#000;color:#fff}}</style><p></p><bribly-button></bribly-button>';
-    box.querySelector('p').textContent = text;
+    // Bribly のログイン画面と同じ形(背景の色・ロゴ・名前・読み方だけ、サービスごとに変えられる)
+    const o = B._opt, c = /^#[0-9a-fA-F]{6}$/.test(o.color || '') ? o.color : '#1d4ed8';
+    box.innerHTML = '<style>#bribly-login{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:20px;background:' + c + ';font-family:system-ui,"Hiragino Sans","Yu Gothic",sans-serif;color:#0f172a}'
+      + '#bribly-login .bx{background:#fff;border-radius:20px;padding:30px 24px;width:100%;max-width:430px;box-shadow:0 24px 60px #0005}#bribly-login .br{display:flex;align-items:center;gap:10px;font-size:30px;font-weight:800}#bribly-login .kn{font-size:12px;color:#64748b;margin:0 0 14px 54px}#bribly-login p.ms{font-size:14px;margin:12px 0}</style>'
+      + '<div class="bx"><div class="br"><svg width="44" height="44" viewBox="0 0 40 40" style="flex:none"><rect width="40" height="40" rx="10" fill="' + c + '"/><path d="M8 12c4-2 8-2 12 1v16c-4-3-8-3-12-1zM32 12c-4-2-8-2-12 1v16c4-3 8-3 12-1z" fill="#fff"/></svg><span></span></div><p class="kn"></p><p class="ms"></p><bribly-button></bribly-button></div>';
+    box.querySelector('.br span').textContent = o.name || 'Bribly ID';
+    box.querySelector('.kn').textContent = o.sub || '';
+    box.querySelector('p.ms').textContent = text;
     box.querySelector('bribly-button').textContent = label;
     box.querySelector('bribly-button').onclick = act;
     box.style.display = 'flex';
